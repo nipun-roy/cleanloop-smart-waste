@@ -1,19 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calculator, ArrowRight } from "lucide-react";
-import { WASTE_CATEGORIES } from "@/lib/mock-data";
+import { ArrowRight, Calculator } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
-export function QuickQuoteEstimator() {
-  const activeCategories = WASTE_CATEGORIES.filter((c) => c.active);
-  const [categoryId, setCategoryId] = useState(activeCategories[0].id);
+export function QuickQuoteEstimator({ initialCategories = [] }) {
+  const [categories, setCategories] = useState(initialCategories);
+  const [categoryId, setCategoryId] = useState(initialCategories[0]?._id || "");
   const [weightKg, setWeightKg] = useState(15);
 
+  useEffect(() => {
+    if (initialCategories.length > 0) return;
+    apiFetch("/categories?active=true", { auth: false })
+      .then((res) => {
+        const list = res.categories || [];
+        setCategories(list);
+        if (list[0]?._id) setCategoryId(list[0]._id);
+      })
+      .catch(() => {});
+  }, [initialCategories]);
+
   const selected =
-    activeCategories.find((c) => c.id === categoryId) || activeCategories[0];
-  const safeWeight = Number.isFinite(Number(weightKg)) && Number(weightKg) > 0 ? Number(weightKg) : 0;
-  const estimatedTotal = (safeWeight * selected.ratePerKg).toFixed(2);
+    categories.find((c) => c._id === categoryId) || categories[0];
+  const safeWeight =
+    Number.isFinite(Number(weightKg)) && Number(weightKg) > 0
+      ? Number(weightKg)
+      : 0;
+  const estimatedTotal = selected
+    ? (safeWeight * Number(selected.ratePerKg || 0)).toFixed(2)
+    : "0.00";
 
   return (
     <div className="mt-10 rounded-lg border border-border bg-surface-low p-5">
@@ -37,13 +53,18 @@ export function QuickQuoteEstimator() {
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="h-10 rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+            disabled={categories.length === 0}
+            className="h-10 rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
           >
-            {activeCategories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name} (${cat.ratePerKg.toFixed(2)}/kg)
-              </option>
-            ))}
+            {categories.length === 0 ? (
+              <option value="">No active categories yet</option>
+            ) : (
+              categories.map((cat) => (
+                <option key={cat._id} value={cat._id}>
+                  {cat.name} (${Number(cat.ratePerKg).toFixed(2)}/kg)
+                </option>
+              ))
+            )}
           </select>
         </label>
 

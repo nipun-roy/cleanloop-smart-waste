@@ -1,19 +1,59 @@
-import Link from "next/link";
-import { ArrowRight, CheckCircle2, ClipboardList, Scale, Truck } from "lucide-react";
-import { requireAuth } from "@/lib/session";
-import { ROLES } from "@/lib/constants";
-import { SAMPLE_REQUESTS } from "@/lib/mock-data";
-import { StatusBadge } from "@/components/dashboard/StatusBadge";
-import AuthStatusCard from "@/components/auth/AuthStatusCard";
+"use client";
 
-export default async function OperatorDashboardPage() {
-  const session = await requireAuth([ROLES.OPERATOR]);
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  Loader2,
+  Scale,
+  Truck,
+} from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { StatusBadge } from "@/components/dashboard/StatusBadge";
+
+export default function OperatorDashboardPage() {
+  const [stats, setStats] = useState(null);
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch("/dashboard/operator").catch(() => null),
+      apiFetch("/requests").catch(() => ({ requests: [] })),
+    ]).then(([statsRes, reqRes]) => {
+      if (statsRes?.stats) setStats(statsRes.stats);
+      setRequests(reqRes?.requests || []);
+      setLoading(false);
+    });
+  }, []);
 
   const kpis = [
-    { label: "ASSIGNED TODAY", value: "6", icon: ClipboardList, tone: "text-primary" },
-    { label: "SCHEDULED PICKUPS", value: "3", icon: Truck, tone: "text-warning" },
-    { label: "COLLECTED WEIGHT", value: "148.5 kg", icon: Scale, tone: "text-primary" },
-    { label: "SORTED & VERIFIED", value: "126.2 kg", icon: CheckCircle2, tone: "text-success" },
+    {
+      label: "ASSIGNED REQUESTS",
+      value: String(stats?.assignedCount ?? 0),
+      icon: ClipboardList,
+      tone: "text-primary",
+    },
+    {
+      label: "SCHEDULED PICKUPS",
+      value: String(stats?.scheduledCount ?? 0),
+      icon: Truck,
+      tone: "text-warning",
+    },
+    {
+      label: "COLLECTED WEIGHT",
+      value: `${Number(stats?.collectedKg ?? 0).toFixed(1)} kg`,
+      icon: Scale,
+      tone: "text-primary",
+    },
+    {
+      label: "SORTED & RECYCLED",
+      value: `${Number(stats?.sortedRecycledKg ?? 0).toFixed(1)} kg`,
+      icon: CheckCircle2,
+      tone: "text-success",
+    },
   ];
 
   return (
@@ -51,8 +91,10 @@ export default async function OperatorDashboardPage() {
                 </span>
                 <Icon className={`h-4 w-4 ${kpi.tone}`} />
               </div>
-              <p className={`mt-2 font-mono text-2xl font-bold tabular-nums ${kpi.tone}`}>
-                {kpi.value}
+              <p
+                className={`mt-2 font-mono text-2xl font-bold tabular-nums ${kpi.tone}`}
+              >
+                {loading ? "—" : kpi.value}
               </p>
             </div>
           );
@@ -72,49 +114,62 @@ export default async function OperatorDashboardPage() {
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-low text-xs font-semibold text-muted-foreground">
-                <th className="px-5 py-3">Request ID</th>
-                <th className="px-5 py-3">Customer &amp; Address</th>
-                <th className="px-5 py-3">Window</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {SAMPLE_REQUESTS.slice(0, 3).map((req) => (
-                <tr key={req.id} className="hover:bg-surface-low/60">
-                  <td className="px-5 py-3 font-mono text-xs font-semibold">
-                    {req.id}
-                  </td>
-                  <td className="px-5 py-3">
-                    <p className="font-medium text-foreground">{req.customerName}</p>
-                    <p className="text-xs text-muted-foreground">{req.address}</p>
-                  </td>
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
-                    {req.preferredDate} · {req.timeSlot}
-                  </td>
-                  <td className="px-5 py-3">
-                    <StatusBadge status={req.status} />
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <Link
-                      href="/operator/schedule"
-                      className="text-xs font-semibold text-primary hover:underline"
-                    >
-                      Weigh &amp; Collect
-                    </Link>
-                  </td>
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Loading assigned queue...</span>
+          </div>
+        ) : requests.length === 0 ? (
+          <div className="p-8 text-center text-sm text-muted-foreground">
+            No collection requests assigned to you yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface-low text-xs font-semibold text-muted-foreground">
+                  <th className="px-5 py-3">Request ID</th>
+                  <th className="px-5 py-3">Customer &amp; Address</th>
+                  <th className="px-5 py-3">Window</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {requests.slice(0, 5).map((req) => (
+                  <tr key={req._id} className="hover:bg-surface-low/60">
+                    <td className="px-5 py-3 font-mono text-xs font-semibold">
+                      {req.requestNumber}
+                    </td>
+                    <td className="px-5 py-3">
+                      <p className="font-medium text-foreground">
+                        {req.customerId?.name || "Customer"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {req.pickupAddress}
+                      </p>
+                    </td>
+                    <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
+                      {req.preferredDate} · {req.timeSlot}
+                    </td>
+                    <td className="px-5 py-3">
+                      <StatusBadge status={req.status} />
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <Link
+                        href="/operator/schedule"
+                        className="text-xs font-semibold text-primary hover:underline"
+                      >
+                        Weigh &amp; Collect
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
-
-      <AuthStatusCard user={session.user} />
     </div>
   );
 }

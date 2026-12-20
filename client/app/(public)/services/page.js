@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -8,7 +11,7 @@ import {
   Recycle,
   Scale,
 } from "lucide-react";
-import { SERVICE_AREAS } from "@/lib/mock-data";
+import { apiFetch } from "@/lib/api";
 
 const SERVICES = [
   {
@@ -44,7 +47,7 @@ const SERVICES = [
     features: [
       "Compliant battery & heavy-metal isolation",
       "Chain-of-custody tracking from pickup to facility",
-      "Transparent $1.40/kg verified billing",
+      "Transparent verified kilogram billing",
     ],
   },
   {
@@ -61,11 +64,17 @@ const SERVICES = [
   },
 ];
 
-export const metadata = {
-  title: "Our Services — CycleLedger",
-};
-
 export default function ServicesPage() {
+  const [areas, setAreas] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiFetch("/areas?active=true", { auth: false })
+      .then((res) => setAreas(res.areas || []))
+      .catch(() => setAreas([]))
+      .finally(() => setLoading(false));
+  }, []);
+
   return (
     <div className="mx-auto max-w-7xl space-y-12 px-4 py-12 lg:px-6">
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-8 md:flex-row md:items-end">
@@ -149,29 +158,39 @@ export default function ServicesPage() {
         <p className="mt-1 text-sm text-muted-foreground">
           Collection schedules currently served by CycleLedger field operators.
         </p>
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SERVICE_AREAS.map((area) => (
-            <div
-              key={area.id}
-              className="rounded-md border border-border bg-background p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold text-primary">
-                  {area.code}
-                </span>
-                <span className="rounded bg-success-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-success-container">
-                  ACTIVE
-                </span>
+        {loading ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            Loading active service areas...
+          </p>
+        ) : areas.length === 0 ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            No active service areas found yet.
+          </p>
+        ) : (
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {areas.map((area) => (
+              <div
+                key={area._id}
+                className="rounded-md border border-border bg-background p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-primary">
+                    {area.code}
+                  </span>
+                  <span className="rounded bg-success-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-success-container">
+                    ACTIVE
+                  </span>
+                </div>
+                <p className="mt-2 font-heading text-sm font-bold text-foreground">
+                  {area.name}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {area.scheduleDays}
+                </p>
               </div>
-              <p className="mt-2 font-heading text-sm font-bold text-foreground">
-                {area.name}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {area.scheduleDays}
-              </p>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

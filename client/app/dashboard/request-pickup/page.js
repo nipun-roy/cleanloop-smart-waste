@@ -1,30 +1,56 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Upload } from "lucide-react";
-import { SERVICE_AREAS, WASTE_CATEGORIES } from "@/lib/mock-data";
+import { CheckCircle2, Loader2, Upload } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 export default function RequestPickupPage() {
   const router = useRouter();
-  const activeCategories = WASTE_CATEGORIES.filter((c) => c.active);
+  const [categories, setCategories] = useState([]);
+  const [areas, setAreas] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const [selectedIds, setSelectedIds] = useState([
-    activeCategories[0].id,
-    activeCategories[1].id,
-  ]);
-  const [weights, setWeights] = useState({
-    [activeCategories[0].id]: 15,
-    [activeCategories[1].id]: 20,
-  });
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [weights, setWeights] = useState({});
   const [notes, setNotes] = useState({});
-  const [address, setAddress] = useState("420 Oakridge Ave, Loading Dock B");
-  const [serviceArea, setServiceArea] = useState(SERVICE_AREAS[0].id);
-  const [preferredDate, setPreferredDate] = useState("2026-12-22");
+  const [address, setAddress] = useState("");
+  const [serviceAreaId, setServiceAreaId] = useState("");
+  const [preferredDate, setPreferredDate] = useState(
+    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  );
   const [timeSlot, setTimeSlot] = useState("Morning (08:00 – 12:00)");
-  const [photoName, setPhotoName] = useState("");
+  const [photoFile, setPhotoFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch("/categories?active=true", { auth: false }).catch(() => ({
+        categories: [],
+      })),
+      apiFetch("/areas?active=true", { auth: false }).catch(() => ({
+        areas: [],
+      })),
+      apiFetch("/auth/me").catch(() => null),
+    ]).then(([catRes, areaRes, meRes]) => {
+      const catList = catRes.categories || [];
+      const areaList = areaRes.areas || [];
+      setCategories(catList);
+      setAreas(areaList);
+      if (catList[0]?._id) {
+        setSelectedIds([catList[0]._id]);
+        setWeights({ [catList[0]._id]: 10 });
+      }
+      if (areaList[0]?._id) {
+        setServiceAreaId(areaList[0]._id);
+      }
+      if (meRes?.user?.address) {
+        setAddress(meRes.user.address);
+      }
+      setLoading(false);
+    });
+  }, []);
 
   function toggleCategory(id) {
     setSelectedIds((prev) => {
@@ -36,10 +62,10 @@ export default function RequestPickupPage() {
     });
   }
 
-  const selectedItems = activeCategories.filter((c) => selectedIds.includes(c.id));
+  const selectedItems = categories.filter((c) => selectedIds.includes(c._id));
   const estimatedTotal = selectedItems.reduce((sum, cat) => {
-    const kg = Number(weights[cat.id]) || 0;
-    return sum + kg * cat.ratePerKg;
+    const kg = Number(weights[cat._id]) || 0;
+    return sum + kg * Number(cat.ratePerKg || 0);
   }, 0);
 
   async function handleSubmit(e) {
@@ -48,17 +74,79 @@ export default function RequestPickupPage() {
       toast.error("Please select at least one waste category.");
       return;
     }
+    if (!serviceAreaId) {
+      toast.error("Please select an active service area.");
+      return;
+    }
     if (!address.trim()) {
       toast.error("Please enter your pickup street address.");
       return;
     }
 
     setSubmitting(true);
-    setTimeout(() => {
+    try {
+      let wasteImageUrl = "";
+      let wasteImagePublicId = "";
+
+      if (photoFile) {
+        const fd = new FormData();
+        fd.append("image", photoFile);
+        try {
+          const uploadRes = await apiFetch("/uploads/image", {
+            method: "POST",
+            body: fd,
+          });
+          wasteImageUrl = uploadRes.image?.url || "";
+          wasteImagePublicId = uploadRes.image?.publicId || "";
+        } catch (uploadErr) {
+          toast.warning(
+            uploadErr.message ||
+              "Image upload skipped (configure Cloudinary in server/.env)."
+          );
+        }
+      }
+
+      const payload = {
+        serviceAreaId,
+        pickupAddress: address.trim(),
+        preferredDate,
+        timeSlot,
+        wasteImageUrl,
+        wasteImagePublicId,
+        items: selectedItems.map((cat) => ({
+          categoryId: cat._id,
+          estimatedKg: Number(weights[cat._id]) || 1,
+          notes: notes[cat._id] || "",
+        })),
+      };
+
+      const res = await apiFetch("/requests", {
+        method: "POST",
+        body: payload,
+      });
+
+      toast.success(
+        `Collection Request ${res.request?.requestNumber || ""} submitted!`
+      );
+      router.push(
+        res.request?.requestNumber
+          ? `/dashboard/requests/${res.request.requestNumber}`
+          : "/dashboard/requests"
+      );
+    } catch (err) {
+      toast.error(err.message || "Failed to submit collection request");
+    } finally {
       setSubmitting(false);
-      toast.success("Collection Request submitted (Status: REQUESTED).");
-      router.push("/dashboard/requests");
-    }, 500);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>Loading active categories &amp; service areas...</span>
+      </div>
+    );
   }
 
   return (
@@ -77,7 +165,6 @@ export default function RequestPickupPage() {
         </span>
       </div>
 
-      {/* Step Indicator */}
       <div className="grid grid-cols-5 gap-2 rounded-lg border border-border bg-card p-3">
         {[
           { num: 1, label: "Categories", active: true },
@@ -117,42 +204,51 @@ export default function RequestPickupPage() {
         <h2 className="font-heading text-lg font-bold text-foreground">
           Step 1: Select Active Waste Categories
         </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {activeCategories.map((cat) => {
-            const checked = selectedIds.includes(cat.id);
-            return (
-              <label
-                key={cat.id}
-                className={
-                  checked
-                    ? "flex cursor-pointer flex-col gap-2 rounded-lg border-2 border-primary bg-surface-variant/40 p-4"
-                    : "flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-background p-4 hover:border-primary/60"
-                }
-              >
-                <div className="flex items-center justify-between">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleCategory(cat.id)}
-                    className="h-4 w-4 rounded accent-primary"
-                  />
-                  <span className="font-mono text-xs font-semibold text-primary">
-                    ${cat.ratePerKg.toFixed(2)}/kg
+        {categories.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No active waste categories available. Ask an admin to seed or add
+            categories.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((cat) => {
+              const checked = selectedIds.includes(cat._id);
+              return (
+                <label
+                  key={cat._id}
+                  className={
+                    checked
+                      ? "flex cursor-pointer flex-col gap-2 rounded-lg border-2 border-primary bg-surface-variant/40 p-4"
+                      : "flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-background p-4 hover:border-primary/60"
+                  }
+                >
+                  <div className="flex items-center justify-between">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleCategory(cat._id)}
+                      className="h-4 w-4 rounded accent-primary"
+                    />
+                    <span className="font-mono text-xs font-semibold text-primary">
+                      ${Number(cat.ratePerKg).toFixed(2)}/kg
+                    </span>
+                  </div>
+                  <span className="font-heading text-sm font-bold text-foreground">
+                    {cat.name}
                   </span>
-                </div>
-                <span className="font-heading text-sm font-bold text-foreground">
-                  {cat.name}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {cat.acceptedItems.join(" · ")}
-                </span>
-              </label>
-            );
-          })}
-        </div>
+                  {cat.acceptedItems?.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {cat.acceptedItems.join(" · ")}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Step 2: Estimated Weights */}
+      {/* Step 2: Estimated Weights & Photo */}
       <section className="space-y-4 rounded-lg border border-border bg-card p-5">
         <div>
           <h2 className="font-heading text-lg font-bold text-foreground">
@@ -172,7 +268,7 @@ export default function RequestPickupPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {selectedItems.map((cat) => (
               <div
-                key={cat.id}
+                key={cat._id}
                 className="space-y-3 rounded-md border border-border bg-background p-4"
               >
                 <div className="flex items-center justify-between">
@@ -180,7 +276,7 @@ export default function RequestPickupPage() {
                     {cat.name}
                   </span>
                   <span className="font-mono text-xs text-primary">
-                    ${cat.ratePerKg.toFixed(2)}/kg
+                    ${Number(cat.ratePerKg).toFixed(2)}/kg
                   </span>
                 </div>
                 <label className="flex flex-col gap-1">
@@ -191,9 +287,9 @@ export default function RequestPickupPage() {
                     type="number"
                     min="0.5"
                     step="0.5"
-                    value={weights[cat.id] ?? 10}
+                    value={weights[cat._id] ?? 10}
                     onChange={(e) =>
-                      setWeights((prev) => ({ ...prev, [cat.id]: e.target.value }))
+                      setWeights((prev) => ({ ...prev, [cat._id]: e.target.value }))
                     }
                     className="h-9 rounded-md border border-border bg-card px-3 font-mono text-sm tabular-nums text-foreground focus:border-primary focus:outline-none"
                   />
@@ -204,9 +300,9 @@ export default function RequestPickupPage() {
                   </span>
                   <input
                     type="text"
-                    value={notes[cat.id] ?? ""}
+                    value={notes[cat._id] ?? ""}
                     onChange={(e) =>
-                      setNotes((prev) => ({ ...prev, [cat.id]: e.target.value }))
+                      setNotes((prev) => ({ ...prev, [cat._id]: e.target.value }))
                     }
                     placeholder="e.g., 3 rinsed bags near side gate"
                     className="h-9 rounded-md border border-border bg-card px-3 text-xs text-foreground focus:border-primary focus:outline-none"
@@ -222,10 +318,11 @@ export default function RequestPickupPage() {
             <Upload className="h-4 w-4 text-primary" />
             <div>
               <p className="text-xs font-semibold text-foreground">
-                Optional Waste Photo (Cloudinary ready)
+                Optional Waste Photo (Cloudinary)
               </p>
               <p className="text-xs text-muted-foreground">
-                {photoName || "Attach a clear photo to help your operator prepare."}
+                {photoFile?.name ||
+                  "Attach a clear photo to help your operator prepare."}
               </p>
             </div>
           </div>
@@ -235,7 +332,7 @@ export default function RequestPickupPage() {
               type="file"
               accept="image/*"
               className="hidden"
-              onChange={(e) => setPhotoName(e.target.files?.[0]?.name || "")}
+              onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
             />
           </label>
         </div>
@@ -256,6 +353,7 @@ export default function RequestPickupPage() {
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                placeholder="420 Oakridge Ave, Loading Dock B"
                 required
                 className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none"
               />
@@ -266,15 +364,20 @@ export default function RequestPickupPage() {
                 Active Service Area
               </span>
               <select
-                value={serviceArea}
-                onChange={(e) => setServiceArea(e.target.value)}
+                value={serviceAreaId}
+                onChange={(e) => setServiceAreaId(e.target.value)}
+                required
                 className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none"
               >
-                {SERVICE_AREAS.map((area) => (
-                  <option key={area.id} value={area.id}>
-                    {area.name}
-                  </option>
-                ))}
+                {areas.length === 0 ? (
+                  <option value="">No active areas</option>
+                ) : (
+                  areas.map((area) => (
+                    <option key={area._id} value={area._id}>
+                      {area.name}
+                    </option>
+                  ))
+                )}
               </select>
             </label>
 
@@ -286,6 +389,7 @@ export default function RequestPickupPage() {
                 type="date"
                 value={preferredDate}
                 onChange={(e) => setPreferredDate(e.target.value)}
+                required
                 className="h-10 rounded-md border border-border bg-background px-3 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </label>
@@ -313,15 +417,15 @@ export default function RequestPickupPage() {
             </h2>
             <div className="divide-y divide-border text-sm">
               {selectedItems.map((cat) => {
-                const kg = Number(weights[cat.id]) || 0;
-                const sub = kg * cat.ratePerKg;
+                const kg = Number(weights[cat._id]) || 0;
+                const sub = kg * Number(cat.ratePerKg || 0);
                 return (
                   <div
-                    key={cat.id}
+                    key={cat._id}
                     className="flex items-center justify-between py-2"
                   >
                     <span className="text-muted-foreground">
-                      {cat.name} ({kg} kg × ${cat.ratePerKg.toFixed(2)})
+                      {cat.name} ({kg} kg × ${Number(cat.ratePerKg).toFixed(2)})
                     </span>
                     <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                       ${sub.toFixed(2)}
@@ -351,7 +455,11 @@ export default function RequestPickupPage() {
             disabled={submitting || selectedItems.length === 0}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-container disabled:opacity-50"
           >
-            <CheckCircle2 className="h-4 w-4" />
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
             <span>
               {submitting ? "Submitting Request..." : "Submit Collection Request"}
             </span>

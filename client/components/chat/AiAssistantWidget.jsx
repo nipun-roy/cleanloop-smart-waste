@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Send, Sparkles, X } from "lucide-react";
+import { Bot, Loader2, Send, Sparkles, X } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 const INITIAL_MESSAGES = [
   {
@@ -17,37 +18,49 @@ const QUICK_PROMPTS = [
   "How does scale-verified billing work?",
 ];
 
-function getLocalAssistantReply(question) {
-  const q = question.toLowerCase();
-  if (q.includes("pet") || q.includes("plastic") || q.includes("bottle")) {
-    return "Rinse PET #1 and HDPE #2 containers, remove food residue, and flatten bottles before bagging. Recyclable Polymers are billed at $0.35/kg.";
-  }
-  if (q.includes("e-waste") || q.includes("battery") || q.includes("electronic")) {
-    return "E-Waste & Batteries are accepted at $1.40/kg. Tape exposed battery terminals and keep lithium-ion cells in a separate dry box for safe operator handling.";
-  }
-  if (q.includes("bill") || q.includes("weight") || q.includes("pay") || q.includes("price")) {
-    return "You enter an estimated weight when booking. At pickup, your Operator weighs each category on a certified scale and updates the final fee before you pay via Stripe.";
-  }
-  return "Every pickup follows 7 tracked stages: REQUESTED → APPROVED → SCHEDULED → COLLECTED → AWAITING_PAYMENT → PAID → COMPLETED. Once connected to Gemini AI, I will also analyze waste photos and give custom sorting advice.";
-}
-
 export function AiAssistantWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
 
-  function handleSend(textToSend) {
+  async function handleSend(textToSend) {
     const trimmed = (textToSend ?? input).trim();
-    if (!trimmed) return;
+    if (!trimmed || sending) return;
 
     const userMsg = { id: `u-${Date.now()}`, role: "user", text: trimmed };
-    const botMsg = {
-      id: `a-${Date.now() + 1}`,
-      role: "assistant",
-      text: getLocalAssistantReply(trimmed),
-    };
-    setMessages((prev) => [...prev, userMsg, botMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setInput("");
+    setSending(true);
+
+    try {
+      const res = await apiFetch("/ai/chat", {
+        method: "POST",
+        auth: false,
+        body: { message: trimmed },
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: res.reply || "I could not generate a response right now.",
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text:
+            err.message ||
+            "Unable to reach the AI Waste Assistant server. Make sure the backend is running.",
+        },
+      ]);
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -62,7 +75,7 @@ export function AiAssistantWidget() {
                   AI Waste Assistant
                 </p>
                 <p className="mt-0.5 text-[11px] opacity-85">
-                  Sorting &amp; Billing Guide
+                  Powered by Gemini AI
                 </p>
               </div>
             </div>
@@ -82,21 +95,29 @@ export function AiAssistantWidget() {
                 key={m.id}
                 className={
                   m.role === "user"
-                    ? "ml-8 rounded-md bg-primary px-3 py-2 text-xs leading-relaxed text-primary-foreground"
-                    : "mr-6 rounded-md border border-border bg-card px-3 py-2 text-xs leading-relaxed text-foreground"
+                    ? "ml-8 rounded-md bg-primary px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-primary-foreground"
+                    : "mr-6 rounded-md border border-border bg-card px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-foreground"
                 }
               >
                 {m.text}
               </div>
             ))}
 
+            {sending && (
+              <div className="mr-6 inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Thinking...</span>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5 pt-1">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
+                  disabled={sending}
                   onClick={() => handleSend(prompt)}
-                  className="rounded-md border border-border bg-card px-2.5 py-1 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                  className="rounded-md border border-border bg-card px-2.5 py-1 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -115,13 +136,15 @@ export function AiAssistantWidget() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              disabled={sending}
               placeholder="Ask about sorting or rates..."
               className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
             <button
               type="submit"
+              disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-container"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-container disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
             </button>

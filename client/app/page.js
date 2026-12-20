@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,11 +13,11 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { QuickQuoteEstimator } from "@/components/home/QuickQuoteEstimator";
 import { AiAssistantWidget } from "@/components/chat/AiAssistantWidget";
-import { SERVICE_AREAS, WASTE_CATEGORIES } from "@/lib/mock-data";
 
 const WORKFLOW_STEPS = [
   {
@@ -47,30 +50,44 @@ const WORKFLOW_STEPS = [
   },
 ];
 
-const IMPACT_METRICS = [
-  { label: "WASTE COLLECTED", value: "142,840 kg", detail: "Scale-verified municipal ledger" },
-  { label: "RECYCLING DIVERSION", value: "84.6%", detail: "120,842 kg recovered" },
-  { label: "ACTIVE OPERATORS", value: "24", detail: "Across 4 active service areas" },
-  { label: "COMPLETED PICKUPS", value: "3,310", detail: "Avg. 99.2% on-time arrival" },
-];
-
 export default function HomePage() {
-  const activeCategories = WASTE_CATEGORIES.filter((c) => c.active);
+  const [categories, setCategories] = useState([]);
+  const [areas, setAreas] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch("/categories?active=true", { auth: false }).catch(() => ({
+        categories: [],
+      })),
+      apiFetch("/areas?active=true", { auth: false }).catch(() => ({
+        areas: [],
+      })),
+    ]).then(([catRes, areaRes]) => {
+      setCategories(catRes.categories || []);
+      setAreas(areaRes.areas || []);
+      setLoading(false);
+    });
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <PublicNavbar />
 
       <main className="flex-1">
-        {/* Section 1: Compact Hero + Quick-Quote Estimator */}
+        {/* Hero + Quick-Quote Estimator */}
         <section className="border-b border-border bg-card">
           <div className="mx-auto max-w-7xl px-4 py-12 lg:px-6 lg:py-16">
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
               <div className="flex flex-col gap-6 lg:col-span-7">
                 <div className="inline-flex items-center gap-2 self-start rounded-md border border-border bg-surface-variant px-3 py-1">
-                  <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
+                  <span
+                    className="h-2 w-2 rounded-full bg-primary"
+                    aria-hidden="true"
+                  />
                   <span className="font-mono text-xs font-semibold tracking-wide text-muted-foreground">
-                    4 ACTIVE SERVICE AREAS · SCALE-VERIFIED PICKUPS
+                    {areas.length || 4} ACTIVE SERVICE AREAS · SCALE-VERIFIED
+                    PICKUPS
                   </span>
                 </div>
 
@@ -103,87 +120,68 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Operational Ledger Snapshot Card */}
               <div className="lg:col-span-5">
                 <div className="rounded-lg border border-border bg-background p-5">
                   <div className="flex items-center justify-between border-b border-border pb-3">
                     <div>
                       <p className="font-mono text-xs font-semibold text-primary">
-                        LIVE LEDGER SAMPLE
+                        LIVE RATE PREVIEW
                       </p>
                       <p className="font-heading text-base font-bold text-foreground">
-                        REQ-2026-0419
+                        Scale-Verified Ledger
                       </p>
                     </div>
                     <span className="rounded-md border border-success/30 bg-success-container px-2.5 py-1 font-mono text-xs font-semibold text-on-success-container">
-                      SCALE VERIFIED
+                      PER-KG BILLING
                     </span>
                   </div>
 
-                  <div className="mt-4 space-y-3 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">Recyclable Polymers</span>
-                      <span className="font-mono text-xs tabular-nums text-foreground">
-                        16.5 kg × $0.35 = <strong>$5.78</strong>
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">Cardboard &amp; Pulp</span>
-                      <span className="font-mono text-xs tabular-nums text-foreground">
-                        18.0 kg × $0.22 = <strong>$3.96</strong>
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-border pt-3">
-                      <span className="font-semibold text-foreground">Verified Total</span>
-                      <span className="font-mono text-lg font-bold tabular-nums text-primary">
-                        $9.74
-                      </span>
-                    </div>
+                  <div className="mt-4 space-y-2.5 text-sm">
+                    {loading ? (
+                      <p className="text-xs text-muted-foreground">
+                        Loading live category rates...
+                      </p>
+                    ) : categories.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Run <code className="font-mono">npm run seed:data</code>{" "}
+                        on the server to populate initial waste categories.
+                      </p>
+                    ) : (
+                      categories.slice(0, 4).map((cat) => (
+                        <div
+                          key={cat._id}
+                          className="flex items-center justify-between"
+                        >
+                          <span className="text-muted-foreground">
+                            {cat.name}
+                          </span>
+                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                            ${Number(cat.ratePerKg).toFixed(2)}/kg
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
                     <div className="flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5 text-primary" />
-                      <span>Oakridge Residential</span>
+                      <span>{areas.length} Active Areas</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <ShieldCheck className="h-3.5 w-3.5 text-success" />
-                      <span>94% Recycled Ratio</span>
+                      <span>Certified Sorting</span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <QuickQuoteEstimator />
+            <QuickQuoteEstimator initialCategories={categories} />
           </div>
         </section>
 
-        {/* Section 2: Operational Transparency Metrics */}
-        <section className="border-b border-border bg-surface-low">
-          <div className="mx-auto max-w-7xl px-4 py-12 lg:px-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {IMPACT_METRICS.map((metric) => (
-                <div
-                  key={metric.label}
-                  className="rounded-lg border border-border bg-card p-5"
-                >
-                  <p className="text-xs font-semibold tracking-wider text-muted-foreground">
-                    {metric.label}
-                  </p>
-                  <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-primary">
-                    {metric.value}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {metric.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Section 3: How CycleLedger Works */}
+        {/* How CycleLedger Works */}
         <section id="how-it-works" className="border-b border-border bg-card">
           <div className="mx-auto max-w-7xl px-4 py-16 lg:px-6">
             <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -235,7 +233,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 4: Active Waste Categories & Rates */}
+        {/* Active Waste Categories */}
         <section id="categories" className="border-b border-border bg-surface-low">
           <div className="mx-auto max-w-7xl px-4 py-16 lg:px-6">
             <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -256,55 +254,73 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {activeCategories.map((cat) => (
-                <article
-                  key={cat.id}
-                  className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card transition-colors duration-100 hover:border-primary"
-                >
-                  <div className="space-y-3 p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-heading text-lg font-bold text-foreground">
-                        {cat.name}
-                      </h3>
-                      <span className="rounded-md bg-surface-variant px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-primary">
-                        ${cat.ratePerKg.toFixed(2)}/kg
-                      </span>
+            {loading ? (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-52 animate-pulse rounded-lg border border-border bg-card"
+                  />
+                ))}
+              </div>
+            ) : categories.length === 0 ? (
+              <div className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
+                No active waste categories found yet. Admins can create
+                categories or run <code className="font-mono">npm run seed:data</code>.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {categories.map((cat) => (
+                  <article
+                    key={cat._id}
+                    className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card transition-colors duration-100 hover:border-primary"
+                  >
+                    <div className="space-y-3 p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-heading text-lg font-bold text-foreground">
+                          {cat.name}
+                        </h3>
+                        <span className="rounded-md bg-surface-variant px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-primary">
+                          ${Number(cat.ratePerKg).toFixed(2)}/kg
+                        </span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-muted-foreground">
+                        {cat.description}
+                      </p>
+                      {cat.acceptedItems?.length > 0 && (
+                        <ul className="space-y-1 pt-1">
+                          {cat.acceptedItems.map((accepted) => (
+                            <li
+                              key={accepted}
+                              className="flex items-center gap-2 text-xs text-muted-foreground"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                              <span>{accepted}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      {cat.description}
-                    </p>
-                    <ul className="space-y-1 pt-1">
-                      {cat.acceptedItems.map((accepted) => (
-                        <li
-                          key={accepted}
-                          className="flex items-center gap-2 text-xs text-muted-foreground"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                          <span>{accepted}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-border bg-surface-low px-5 py-3">
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {cat.recyclingRate}% avg. recovery
-                    </span>
-                    <Link
-                      href="/dashboard/request-pickup"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                    >
-                      <span>Schedule</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
+                    <div className="flex items-center justify-between border-t border-border bg-surface-low px-5 py-3">
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {cat.recyclingRate ?? 85}% avg. recovery
+                      </span>
+                      <Link
+                        href="/dashboard/request-pickup"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                      >
+                        <span>Schedule</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Section 5: Service Areas & Final CTA */}
+        {/* Final CTA */}
         <section className="bg-card">
           <div className="mx-auto max-w-7xl px-4 py-16 lg:px-6">
             <div className="grid grid-cols-1 items-center gap-8 rounded-lg border border-border bg-surface-low p-6 lg:grid-cols-12 lg:p-10">
@@ -316,10 +332,9 @@ export default function HomePage() {
                   Book a scale-verified collection in under 2 minutes.
                 </h2>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  Currently operating in{" "}
-                  {SERVICE_AREAS.map((a) => a.name).join(", ")}. Create a
-                  customer account to schedule pickups, upload waste photos, and
-                  download digital payment receipts.
+                  {areas.length > 0
+                    ? `Currently operating in ${areas.map((a) => a.name).join(", ")}.`
+                    : "Create a customer account to schedule pickups, upload waste photos, and download digital payment receipts."}
                 </p>
               </div>
               <div className="flex flex-wrap gap-3 lg:col-span-5 lg:justify-end">

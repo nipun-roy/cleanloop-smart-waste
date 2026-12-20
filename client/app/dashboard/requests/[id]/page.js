@@ -1,10 +1,10 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, CreditCard } from "lucide-react";
-import { SAMPLE_REQUESTS } from "@/lib/mock-data";
+import { ArrowLeft, CreditCard, Loader2, XCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
 const TIMELINE_STEPS = [
@@ -19,21 +19,92 @@ const TIMELINE_STEPS = [
 
 export default function RequestDetailsPage({ params }) {
   const { id } = use(params);
-  const request =
-    SAMPLE_REQUESTS.find((r) => r.id === id) || SAMPLE_REQUESTS[0];
+  const [request, setRequest] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [paying, setPaying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
-  const currentIdx = Math.max(0, TIMELINE_STEPS.indexOf(request.status));
+  async function loadRequest() {
+    try {
+      const res = await apiFetch(`/requests/${encodeURIComponent(id)}`);
+      setRequest(res.request || null);
+    } catch (err) {
+      toast.error(err.message || "Failed to load collection request");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  const computedTotal = request.items.reduce((sum, item) => {
-    const kg = item.actualKg ?? item.estimatedKg;
-    return sum + kg * item.rate;
-  }, 0);
+  useEffect(() => {
+    loadRequest();
+  }, [id]);
 
-  function handlePayNow() {
-    toast.info(
-      `Stripe Checkout for ${request.id} ($${computedTotal.toFixed(2)}) will open once the payments API is connected.`
+  async function handlePayNow() {
+    if (!request?._id) return;
+    setPaying(true);
+    try {
+      const res = await apiFetch("/payments/checkout", {
+        method: "POST",
+        body: { requestId: request._id },
+      });
+      if (res.checkoutUrl) {
+        window.location.href = res.checkoutUrl;
+      } else {
+        toast.success("Stripe checkout session created.");
+      }
+    } catch (err) {
+      toast.error(err.message || "Failed to start Stripe Checkout");
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (!request?._id) return;
+    setCancelling(true);
+    try {
+      const res = await apiFetch(`/requests/${request._id}/cancel`, {
+        method: "PATCH",
+      });
+      setRequest(res.request);
+      toast.success("Collection request cancelled.");
+    } catch (err) {
+      toast.error(err.message || "Failed to cancel request");
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>Loading request details...</span>
+      </div>
     );
   }
+
+  if (!request) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-lg border border-border bg-card p-8 text-center">
+        <p className="text-sm text-muted-foreground">
+          Collection request not found.
+        </p>
+        <Link
+          href="/dashboard/requests"
+          className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+        >
+          Back to My Requests
+        </Link>
+      </div>
+    );
+  }
+
+  const currentIdx = TIMELINE_STEPS.indexOf(request.status);
+  const computedTotal = (request.items || []).reduce((sum, item) => {
+    const kg = item.actualKg ?? item.estimatedKg ?? 0;
+    return sum + kg * Number(item.ratePerKg || 0);
+  }, 0);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -48,22 +119,39 @@ export default function RequestDetailsPage({ params }) {
           </Link>
           <span className="text-border">/</span>
           <span className="font-mono text-base font-bold text-foreground">
-            {request.id}
+            {request.requestNumber}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={request.status} />
-          {request.paymentStatus === "UNPAID" && (
+          {["REQUESTED", "APPROVED"].includes(request.status) && (
             <button
               type="button"
-              onClick={handlePayNow}
-              className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-4 py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary-container"
+              disabled={cancelling}
+              onClick={handleCancel}
+              className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 px-3 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"
             >
-              <CreditCard className="h-4 w-4" />
-              <span>Pay Now (${computedTotal.toFixed(2)})</span>
+              <XCircle className="h-3.5 w-3.5" />
+              <span>{cancelling ? "Cancelling..." : "Cancel Request"}</span>
             </button>
           )}
+          {request.paymentStatus !== "PAID" &&
+            request.status === "AWAITING_PAYMENT" && (
+              <button
+                type="button"
+                disabled={paying}
+                onClick={handlePayNow}
+                className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-4 py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary-container disabled:opacity-50"
+              >
+                <CreditCard className="h-4 w-4" />
+                <span>
+                  {paying
+                    ? "Redirecting..."
+                    : `Pay Now ($${computedTotal.toFixed(2)})`}
+                </span>
+              </button>
+            )}
         </div>
       </div>
 
@@ -74,7 +162,7 @@ export default function RequestDetailsPage({ params }) {
         </h2>
         <div className="grid grid-cols-2 gap-2 font-mono text-[11px] font-semibold sm:grid-cols-4 lg:grid-cols-7">
           {TIMELINE_STEPS.map((step, idx) => {
-            const isCompleted = idx < currentIdx;
+            const isCompleted = currentIdx >= 0 && idx < currentIdx;
             const isCurrent = idx === currentIdx;
             return (
               <div
@@ -112,23 +200,23 @@ export default function RequestDetailsPage({ params }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {request.items.map((item) => {
-                    const weight = item.actualKg ?? item.estimatedKg;
-                    const subtotal = weight * item.rate;
+                  {(request.items || []).map((item) => {
+                    const weight = item.actualKg ?? item.estimatedKg ?? 0;
+                    const subtotal = weight * Number(item.ratePerKg || 0);
                     return (
-                      <tr key={item.category}>
+                      <tr key={item._id || item.categoryName}>
                         <td className="py-3 font-medium text-foreground">
-                          {item.category}
+                          {item.categoryName}
                         </td>
                         <td className="py-3 font-mono text-xs text-muted-foreground">
-                          ${item.rate.toFixed(2)}/kg
+                          ${Number(item.ratePerKg).toFixed(2)}/kg
                         </td>
                         <td className="py-3 font-mono text-xs text-muted-foreground">
-                          {item.estimatedKg.toFixed(1)} kg
+                          {Number(item.estimatedKg).toFixed(1)} kg
                         </td>
                         <td className="py-3 font-mono text-xs font-semibold text-primary">
                           {item.actualKg != null
-                            ? `${item.actualKg.toFixed(1)} kg`
+                            ? `${Number(item.actualKg).toFixed(1)} kg`
                             : "Pending scale"}
                         </td>
                         <td className="py-3 text-right font-mono text-xs font-semibold tabular-nums text-foreground">
@@ -142,14 +230,16 @@ export default function RequestDetailsPage({ params }) {
             </div>
           </section>
 
-          <section className="rounded-lg border border-border bg-card p-5">
-            <h2 className="font-heading text-base font-bold text-foreground">
-              Operator Collection Notes
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              &ldquo;{request.notes}&rdquo;
-            </p>
-          </section>
+          {request.operatorNotes && (
+            <section className="rounded-lg border border-border bg-card p-5">
+              <h2 className="font-heading text-base font-bold text-foreground">
+                Operator Collection Notes
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                &ldquo;{request.operatorNotes}&rdquo;
+              </p>
+            </section>
+          )}
         </div>
 
         <div className="space-y-6 lg:col-span-4">
@@ -160,28 +250,30 @@ export default function RequestDetailsPage({ params }) {
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">Estimated Fee</span>
               <span className="font-mono tabular-nums">
-                ${request.estimatedFee.toFixed(2)}
+                ${Number(request.estimatedFee || 0).toFixed(2)}
               </span>
             </div>
             <div className="flex justify-between border-t border-border pt-2 font-heading text-lg font-bold">
-              <span>Verified Total</span>
+              <span>{request.finalFee != null ? "Final Fee" : "Current Total"}</span>
               <span className="font-mono tabular-nums text-primary">
-                ${computedTotal.toFixed(2)}
+                ${Number(request.finalFee ?? computedTotal).toFixed(2)}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Payment Status</span>
               <StatusBadge status={request.paymentStatus} />
             </div>
-            {request.paymentStatus === "UNPAID" && (
-              <button
-                type="button"
-                onClick={handlePayNow}
-                className="mt-2 w-full rounded-md bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground hover:bg-secondary-container"
-              >
-                Proceed to Payment Gateway
-              </button>
-            )}
+            {request.paymentStatus !== "PAID" &&
+              request.status === "AWAITING_PAYMENT" && (
+                <button
+                  type="button"
+                  disabled={paying}
+                  onClick={handlePayNow}
+                  className="mt-2 w-full rounded-md bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground hover:bg-secondary-container disabled:opacity-50"
+                >
+                  {paying ? "Redirecting to Stripe..." : "Proceed to Payment Gateway"}
+                </button>
+              )}
           </section>
 
           <section className="space-y-2 rounded-lg border border-border bg-card p-5 text-xs text-muted-foreground">
@@ -190,11 +282,11 @@ export default function RequestDetailsPage({ params }) {
             </h2>
             <p>
               <strong className="text-foreground">Address:</strong>{" "}
-              {request.address}
+              {request.pickupAddress}
             </p>
             <p>
               <strong className="text-foreground">Service Area:</strong>{" "}
-              {request.serviceArea}
+              {request.serviceAreaId?.name || "—"}
             </p>
             <p>
               <strong className="text-foreground">Scheduled:</strong>{" "}
@@ -204,8 +296,8 @@ export default function RequestDetailsPage({ params }) {
             </p>
             <p>
               <strong className="text-foreground">Operator:</strong>{" "}
-              {request.operatorName
-                ? `${request.operatorName} (${request.operatorPhone})`
+              {request.operatorId?.name
+                ? `${request.operatorId.name} (${request.operatorId.phone || "On duty"})`
                 : "Awaiting assignment"}
             </p>
           </section>

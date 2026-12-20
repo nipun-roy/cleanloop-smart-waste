@@ -1,22 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Search } from "lucide-react";
-import { WASTE_CATEGORIES } from "@/lib/mock-data";
+import { apiFetch } from "@/lib/api";
 
 export default function CategoriesPage() {
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [onlyActive, setOnlyActive] = useState(true);
 
-  const filtered = WASTE_CATEGORIES.filter((cat) => {
-    if (onlyActive && !cat.active) return false;
+  useEffect(() => {
+    apiFetch("/categories", { auth: false })
+      .then((res) => setCategories(res.categories || []))
+      .catch(() => setCategories([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = categories.filter((cat) => {
+    if (onlyActive && !cat.isActive) return false;
     if (!query.trim()) return true;
     const q = query.toLowerCase();
     return (
-      cat.name.toLowerCase().includes(q) ||
-      cat.description.toLowerCase().includes(q) ||
-      cat.code.toLowerCase().includes(q)
+      cat.name?.toLowerCase().includes(q) ||
+      cat.description?.toLowerCase().includes(q) ||
+      cat.code?.toLowerCase().includes(q)
     );
   });
 
@@ -66,75 +75,92 @@ export default function CategoriesPage() {
         </label>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((cat) => (
-          <article
-            key={cat.id}
-            className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card"
-          >
-            <div className="space-y-3 p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-muted-foreground">
-                  {cat.code}
-                </span>
-                <span
-                  className={
-                    cat.active
-                      ? "rounded bg-success-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-success-container"
-                      : "rounded bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground"
-                  }
-                >
-                  {cat.active ? "ACTIVE" : "PAUSED"}
-                </span>
-              </div>
-
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-heading text-lg font-bold text-foreground">
-                  {cat.name}
-                </h2>
-                <span className="font-mono text-sm font-bold tabular-nums text-primary">
-                  ${cat.ratePerKg.toFixed(2)}/kg
-                </span>
-              </div>
-
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {cat.description}
-              </p>
-
-              <ul className="space-y-1.5 pt-1">
-                {cat.acceptedItems.map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-center gap-2 text-xs text-foreground"
+      {loading ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="h-52 animate-pulse rounded-lg border border-border bg-card"
+            />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          No waste categories match your filter.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((cat) => (
+            <article
+              key={cat._id}
+              className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card"
+            >
+              <div className="space-y-3 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-muted-foreground">
+                    {cat.code}
+                  </span>
+                  <span
+                    className={
+                      cat.isActive
+                        ? "rounded bg-success-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-success-container"
+                        : "rounded bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground"
+                    }
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                    {cat.isActive ? "ACTIVE" : "PAUSED"}
+                  </span>
+                </div>
 
-            <div className="flex items-center justify-between border-t border-border bg-surface-low px-5 py-3">
-              <span className="font-mono text-xs text-muted-foreground">
-                Recovery: {cat.recyclingRate}%
-              </span>
-              {cat.active ? (
-                <Link
-                  href="/dashboard/request-pickup"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                >
-                  <span>Select in Request</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  Temporarily unavailable
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="font-heading text-lg font-bold text-foreground">
+                    {cat.name}
+                  </h2>
+                  <span className="font-mono text-sm font-bold tabular-nums text-primary">
+                    ${Number(cat.ratePerKg).toFixed(2)}/kg
+                  </span>
+                </div>
+
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {cat.description}
+                </p>
+
+                {cat.acceptedItems?.length > 0 && (
+                  <ul className="space-y-1.5 pt-1">
+                    {cat.acceptedItems.map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-center gap-2 text-xs text-foreground"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-border bg-surface-low px-5 py-3">
+                <span className="font-mono text-xs text-muted-foreground">
+                  Recovery: {cat.recyclingRate ?? 85}%
                 </span>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
+                {cat.isActive ? (
+                  <Link
+                    href="/dashboard/request-pickup"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <span>Select in Request</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    Temporarily unavailable
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
