@@ -1,24 +1,35 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 export default function ForbiddenPage() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-700 mb-4">
-        <ShieldAlert className="h-7 w-7" />
-      </div>
-      <h1 className="text-3xl font-bold mb-2">403 — Access Denied</h1>
-      <p className="text-muted-foreground max-w-md mb-6">
-        You do not have permission to view this page, or your account has been deactivated.
-      </p>
-      <div className="flex gap-3">
-        <Button asChild className="bg-emerald-600 hover:bg-emerald-700 text-white">
-          <Link href="/auth-redirect">Go to My Dashboard</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link href="/">Back Home</Link>
-        </Button>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6 text-center">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-8">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-destructive/30 bg-destructive/10 text-destructive">
+          <ShieldAlert className="h-6 w-6" />
+        </div>
+        <p className="font-mono text-xs font-semibold text-destructive">HTTP 403</p>
+        <h1 className="mt-1 font-heading text-2xl font-bold text-foreground">
+          Access Denied
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You do not have permission to view this portal, or your account has
+          been deactivated by an administrator.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/auth-redirect"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-container"
+          >
+            Go to My Dashboard
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:border-primary hover:text-primary"
+          >
+            Back Home
+          </Link>
+        </div>
       </div>
     </div>
   );

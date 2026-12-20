@@ -56,7 +56,7 @@ export default function RegisterPage() {
         return;
       }
 
-      toast.success("Account created successfully! Welcome to EcoCollect.");
+      toast.success("Account created successfully! Welcome to CycleLedger.");
       router.replace("/dashboard");
       router.refresh();
     } catch (err) {
@@ -83,11 +83,11 @@ export default function RegisterPage() {
   }
 
   return (
-    <Card className="shadow-lg border-emerald-100 dark:border-zinc-800">
+    <Card className="border border-border bg-card shadow-none">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle className="text-2xl font-bold">Create a Customer Account</CardTitle>
+        <CardTitle className="font-heading text-2xl font-bold">Create a Customer Account</CardTitle>
         <CardDescription>
-          Register to request smart waste pickups and track your recycling impact
+          Register to request scale-verified waste pickups and track your recycling impact
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -178,7 +178,7 @@ export default function RegisterPage() {
 
           <Button
             type="submit"
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="w-full"
             disabled={isSubmitting || googleLoading}
           >
             {isSubmitting ? (
@@ -236,7 +236,7 @@ export default function RegisterPage() {
       <CardFooter className="justify-center">
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-emerald-600 hover:underline">
+          <Link href="/login" className="font-semibold text-primary hover:underline">
             Sign in
           </Link>
         </p>

@@ -43,7 +43,7 @@ export default function AuthStatusCard({ user }) {
           <CardTitle className="text-lg">Signed in as {user.name}</CardTitle>
           <p className="text-sm text-muted-foreground">{user.email}</p>
         </div>
-        <Badge className="bg-emerald-600 text-white">{user.role || "CUSTOMER"}</Badge>
+        <Badge className="bg-primary text-primary-foreground">{user.role || "CUSTOMER"}</Badge>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-3">
@@ -51,7 +51,7 @@ export default function AuthStatusCard({ user }) {
             {checking ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
-              <ShieldCheck className="mr-2 h-4 w-4 text-emerald-600" />
+              <ShieldCheck className="mr-2 h-4 w-4 text-primary" />
             )}
             Verify Express JWT
           </Button>

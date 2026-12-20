@@ -1,24 +1,35 @@
 import Link from "next/link";
 import { Lock } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 export default function UnauthorizedPage() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 mb-4">
-        <Lock className="h-7 w-7" />
-      </div>
-      <h1 className="text-3xl font-bold mb-2">401 — Unauthorized</h1>
-      <p className="text-muted-foreground max-w-md mb-6">
-        You must be signed in to access this page. Please log in with your account to continue.
-      </p>
-      <div className="flex gap-3">
-        <Button asChild className="bg-emerald-600 hover:bg-emerald-700 text-white">
-          <Link href="/login">Go to Login</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link href="/">Back Home</Link>
-        </Button>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6 text-center">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-8">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-warning/30 bg-warning-container text-on-warning-container">
+          <Lock className="h-6 w-6" />
+        </div>
+        <p className="font-mono text-xs font-semibold text-warning">HTTP 401</p>
+        <h1 className="mt-1 font-heading text-2xl font-bold text-foreground">
+          Authentication Required
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You must be signed in to access this page. Please log in with your
+          CycleLedger account to continue.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-container"
+          >
+            Go to Login
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:border-primary hover:text-primary"
+          >
+            Back Home
+          </Link>
+        </div>
       </div>
     </div>
   );

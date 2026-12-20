@@ -86,11 +86,11 @@ export default function LoginPage() {
   }
 
   return (
-    <Card className="shadow-lg border-emerald-100 dark:border-zinc-800">
+    <Card className="border border-border bg-card shadow-none">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
+        <CardTitle className="font-heading text-2xl font-bold">Welcome back</CardTitle>
         <CardDescription>
-          Sign in to your EcoCollect account to manage waste pickups
+          Sign in to your CycleLedger account to manage waste pickups
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -131,7 +131,7 @@ export default function LoginPage() {
 
           <Button
             type="submit"
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="w-full"
             disabled={isSubmitting || googleLoading}
           >
             {isSubmitting ? (
@@ -189,7 +189,7 @@ export default function LoginPage() {
       <CardFooter className="justify-center">
         <p className="text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="font-medium text-emerald-600 hover:underline">
+          <Link href="/register" className="font-semibold text-primary hover:underline">
             Register
           </Link>
         </p>
