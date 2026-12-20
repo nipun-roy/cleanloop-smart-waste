@@ -36,7 +36,7 @@ const reviewSchema = z.object({
 });
 
 const assignSchema = z.object({
-  operatorId: z.string().min(1),
+  operatorId: z.string().nullable().optional().default(""),
 });
 
 const collectSchema = z.object({
@@ -250,7 +250,7 @@ router.patch(
   }
 );
 
-// PATCH /api/requests/:id/assign — Admin assigns Operator (moves to SCHEDULED)
+// PATCH /api/requests/:id/assign — Admin assigns, reassigns, or unassigns Operator
 router.patch(
   "/:id/assign",
   verifyJwt,
@@ -260,8 +260,33 @@ router.patch(
     const doc = await findRequestByIdOrNumber(req.params.id);
     if (!doc) return next(new ApiError(404, "Collection request not found"));
 
+    if (!["REQUESTED", "APPROVED", "SCHEDULED"].includes(doc.status)) {
+      return next(
+        new ApiError(
+          400,
+          `Cannot change operator once request is in ${doc.status} status`
+        )
+      );
+    }
+
+    const nextOperatorId = (req.body.operatorId || "").trim();
+
+    if (!nextOperatorId) {
+      doc.operatorId = null;
+      if (doc.status === "SCHEDULED") {
+        doc.status = "APPROVED";
+      }
+      doc.statusHistory.push({
+        status: doc.status,
+        changedBy: req.user.id,
+        note: "Operator unassigned by admin",
+      });
+      await doc.save();
+      return res.json({ success: true, unassigned: true, request: doc });
+    }
+
     const operator = await User.findOne({
-      _id: req.body.operatorId,
+      _id: nextOperatorId,
       role: "OPERATOR",
       isActive: { $ne: false },
     }).lean();
@@ -269,12 +294,49 @@ router.patch(
       return next(new ApiError(400, "Selected operator is invalid or inactive"));
     }
 
+    const isReassign = Boolean(doc.operatorId);
     doc.operatorId = operator._id;
     doc.status = "SCHEDULED";
     doc.statusHistory.push({
       status: "SCHEDULED",
       changedBy: req.user.id,
-      note: `Assigned to operator ${operator.name}`,
+      note: isReassign
+        ? `Reassigned to operator ${operator.name}`
+        : `Assigned to operator ${operator.name}`,
+    });
+    await doc.save();
+
+    res.json({ success: true, reassigned: isReassign, request: doc });
+  }
+);
+
+// PATCH /api/requests/:id/undo — Admin undoes last pre-collection transition
+router.patch(
+  "/:id/undo",
+  verifyJwt,
+  requireRole("ADMIN"),
+  async (req, res, next) => {
+    const doc = await findRequestByIdOrNumber(req.params.id);
+    if (!doc) return next(new ApiError(404, "Collection request not found"));
+
+    const previousStatus = doc.status;
+
+    if (doc.status === "SCHEDULED") {
+      doc.operatorId = null;
+      doc.status = "APPROVED";
+    } else if (["APPROVED", "REJECTED", "CANCELLED"].includes(doc.status)) {
+      doc.status = "REQUESTED";
+      doc.rejectionReason = "";
+    } else {
+      return next(
+        new ApiError(400, `Cannot undo a request in ${doc.status} status`)
+      );
+    }
+
+    doc.statusHistory.push({
+      status: doc.status,
+      changedBy: req.user.id,
+      note: `Admin undid status from ${previousStatus} back to ${doc.status}`,
     });
     await doc.save();
 

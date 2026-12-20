@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
@@ -10,6 +10,7 @@ export default function AdminRequestsPage() {
   const [requests, setRequests] = useState([]);
   const [operators, setOperators] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
 
   async function loadAll() {
     setLoading(true);
@@ -32,6 +33,7 @@ export default function AdminRequestsPage() {
   }, []);
 
   async function handleReview(reqId, decision) {
+    setBusyId(reqId);
     try {
       await apiFetch(`/requests/${reqId}/review`, {
         method: "PATCH",
@@ -41,20 +43,45 @@ export default function AdminRequestsPage() {
       await loadAll();
     } catch (err) {
       toast.error(err.message || "Failed to update request");
+    } finally {
+      setBusyId("");
     }
   }
 
   async function handleAssign(reqId, operatorId) {
-    if (!operatorId) return;
+    setBusyId(reqId);
     try {
-      await apiFetch(`/requests/${reqId}/assign`, {
+      const res = await apiFetch(`/requests/${reqId}/assign`, {
         method: "PATCH",
-        body: { operatorId },
+        body: { operatorId: operatorId || "" },
       });
-      toast.success("Operator assigned and pickup SCHEDULED.");
+      if (res.unassigned) {
+        toast.success("Operator unassigned. Status reverted to APPROVED.");
+      } else if (res.reassigned) {
+        toast.success("Operator reassigned successfully.");
+      } else {
+        toast.success("Operator assigned and pickup SCHEDULED.");
+      }
       await loadAll();
     } catch (err) {
-      toast.error(err.message || "Failed to assign operator");
+      toast.error(err.message || "Failed to update operator assignment");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleUndo(reqId) {
+    setBusyId(reqId);
+    try {
+      const res = await apiFetch(`/requests/${reqId}/undo`, {
+        method: "PATCH",
+      });
+      toast.success(`Reverted status to ${res.request?.status || "previous step"}.`);
+      await loadAll();
+    } catch (err) {
+      toast.error(err.message || "Failed to undo status change");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -65,8 +92,8 @@ export default function AdminRequestsPage() {
           Manage Collection Requests
         </h1>
         <p className="text-sm text-muted-foreground">
-          Approve or reject incoming requests and assign field operators by
-          service area.
+          Approve or reject incoming requests, assign or reassign field
+          operators, and undo pre-collection changes if needed.
         </p>
       </div>
 
@@ -90,67 +117,110 @@ export default function AdminRequestsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {requests.map((req) => (
-                  <tr key={req._id} className="hover:bg-surface-low/60">
-                    <td className="px-5 py-3 font-mono text-xs font-semibold">
-                      {req.requestNumber}
-                    </td>
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-foreground">
-                        {req.customerId?.name || "Customer"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {req.serviceAreaId?.name || "—"}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3 text-xs">
-                      {["REQUESTED", "APPROVED", "SCHEDULED"].includes(req.status) ? (
-                        <select
-                          value={req.operatorId?._id || ""}
-                          onChange={(e) => handleAssign(req._id, e.target.value)}
-                          className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
-                        >
-                          <option value="">Assign operator...</option>
-                          {operators.map((op) => (
-                            <option key={op.id || op._id} value={op.id || op._id}>
-                              {op.name}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span>{req.operatorId?.name || "—"}</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      <StatusBadge status={req.status} />
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono text-xs font-semibold tabular-nums">
-                      ${Number(req.finalFee ?? req.estimatedFee ?? 0).toFixed(2)}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {req.status === "REQUESTED" ? (
-                        <div className="inline-flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleReview(req._id, "APPROVED")}
-                            className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary-container"
+                {requests.map((req) => {
+                  const isBusy = busyId === req._id;
+                  const canAssign = [
+                    "REQUESTED",
+                    "APPROVED",
+                    "SCHEDULED",
+                  ].includes(req.status);
+                  const canUndo = [
+                    "APPROVED",
+                    "REJECTED",
+                    "SCHEDULED",
+                    "CANCELLED",
+                  ].includes(req.status);
+
+                  return (
+                    <tr key={req._id} className="hover:bg-surface-low/60">
+                      <td className="px-5 py-3 font-mono text-xs font-semibold">
+                        {req.requestNumber}
+                      </td>
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-foreground">
+                          {req.customerId?.name || "Customer"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {req.serviceAreaId?.name || "—"}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3 text-xs">
+                        {canAssign ? (
+                          <select
+                            disabled={isBusy}
+                            value={req.operatorId?._id || ""}
+                            onChange={(e) =>
+                              handleAssign(req._id, e.target.value)
+                            }
+                            className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
                           >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleReview(req._id, "REJECTED")}
-                            className="rounded border border-destructive/40 px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10"
-                          >
-                            Reject
-                          </button>
+                            <option value="">Unassigned</option>
+                            {operators.map((op) => (
+                              <option
+                                key={op.id || op._id}
+                                value={op.id || op._id}
+                              >
+                                {op.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span>{req.operatorId?.name || "—"}</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3">
+                        <StatusBadge status={req.status} />
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                        $
+                        {Number(req.finalFee ?? req.estimatedFee ?? 0).toFixed(
+                          2
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {req.status === "REQUESTED" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleReview(req._id, "APPROVED")}
+                                className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary-container disabled:opacity-50"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleReview(req._id, "REJECTED")}
+                                className="rounded border border-destructive/40 px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {canUndo && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleUndo(req._id)}
+                              title="Undo last status change"
+                              className="inline-flex items-center gap-1 rounded border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>Undo</span>
+                            </button>
+                          )}
+                          {req.status !== "REQUESTED" && !canUndo && (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
                         </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {requests.length === 0 && (
                   <tr>
                     <td

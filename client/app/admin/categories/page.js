@@ -74,6 +74,9 @@ export default function AdminCategoriesPage() {
   }
 
   async function handleDelete(cat) {
+    if (!window.confirm(`Delete waste category "${cat.name}"? This cannot be undone.`)) {
+      return;
+    }
     try {
       await apiFetch(`/categories/${cat._id}`, { method: "DELETE" });
       toast.success(`${cat.name} deleted.`);
