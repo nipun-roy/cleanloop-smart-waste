@@ -11,8 +11,14 @@ const chatSchema = z.object({
   message: z.string().min(1).max(1000),
 });
 
-router.post("/chat", validate(chatSchema), async (req, res) => {
-  const { message } = req.body;
+let cachedContext = null;
+let cachedContextAt = 0;
+const CONTEXT_TTL_MS = 5 * 60 * 1000;
+
+async function getPlatformContext() {
+  if (cachedContext && Date.now() - cachedContextAt < CONTEXT_TTL_MS) {
+    return cachedContext;
+  }
 
   const [categories, areas] = await Promise.all([
     WasteCategory.find({ isActive: true }).lean(),
@@ -29,20 +35,35 @@ router.post("/chat", validate(chatSchema), async (req, res) => {
     ? areas.map((a) => `${a.name} (${a.scheduleDays})`).join(", ")
     : "Oakridge Residential, Downtown Core, Northside Industrial, Riverside Commons";
 
+  cachedContext = { categorySummary, areaSummary };
+  cachedContextAt = Date.now();
+  return cachedContext;
+}
+
+router.post("/chat", validate(chatSchema), async (req, res) => {
+  const { message } = req.body;
+  const { categorySummary, areaSummary } = await getPlatformContext();
+
   if (!process.env.GEMINI_API_KEY) {
     return res.json({
       success: true,
       source: "fallback",
-      reply: `CycleLedger Assistant (offline mode): Active rates are:\n${categorySummary}\nActive service areas: ${areaSummary}. Set GEMINI_API_KEY in server/.env to enable live Gemini AI responses.`,
+      reply: `CycleLedger Assistant (offline mode): Active rates are:\n${categorySummary}\nActive service areas: ${areaSummary}.`,
     });
   }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const model = genAI.getGenerativeModel({ model: modelName });
+  const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = genAI.getGenerativeModel({
+    model: modelName,
+    generationConfig: {
+      maxOutputTokens: 320,
+      temperature: 0.4,
+    },
+  });
 
   const prompt = [
-    "You are the CycleLedger AI Waste Assistant. Be concise, practical, and accurate.",
+    "You are the CycleLedger AI Waste Assistant. Keep answers short, practical, and friendly (under 100 words unless listing steps).",
     "Active Waste Categories and Rates:",
     categorySummary,
     `Active Service Areas: ${areaSummary}`,
