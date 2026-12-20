@@ -137,7 +137,7 @@ export default function RequestDetailsPage({ params }) {
             </button>
           )}
           {request.paymentStatus !== "PAID" &&
-            request.status === "AWAITING_PAYMENT" && (
+            ["AWAITING_PAYMENT", "COMPLETED"].includes(request.status) && (
               <button
                 type="button"
                 disabled={paying}
@@ -264,7 +264,7 @@ export default function RequestDetailsPage({ params }) {
               <StatusBadge status={request.paymentStatus} />
             </div>
             {request.paymentStatus !== "PAID" &&
-              request.status === "AWAITING_PAYMENT" && (
+              ["AWAITING_PAYMENT", "COMPLETED"].includes(request.status) && (
                 <button
                   type="button"
                   disabled={paying}

@@ -21,8 +21,8 @@ export default function OperatorSortingPage() {
     setLoading(true);
     try {
       const res = await apiFetch("/requests");
-      const list = (res.requests || []).filter((r) =>
-        ["PAID", "AWAITING_PAYMENT", "COLLECTED"].includes(r.status)
+      const list = (res.requests || []).filter(
+        (r) => r.status === "PAID" && r.paymentStatus === "PAID"
       );
       setRequests(list);
       if (list[0]) {
@@ -100,7 +100,8 @@ export default function OperatorSortingPage() {
         </div>
       ) : !target ? (
         <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No collected or paid batches waiting for sorting right now.
+          No PAID batches waiting for sorting right now. Requests appear here
+          once the customer settles their invoice.
         </div>
       ) : (
         <form

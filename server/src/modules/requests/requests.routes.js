@@ -417,6 +417,15 @@ router.patch(
       return next(new ApiError(403, "This request is not assigned to you"));
     }
 
+    if (doc.paymentStatus !== "PAID" || doc.status !== "PAID") {
+      return next(
+        new ApiError(
+          400,
+          "Customer payment must be PAID before sorting and completing this request"
+        )
+      );
+    }
+
     doc.sorting = {
       recycledKg: req.body.recycledKg,
       residueKg: req.body.residueKg,
