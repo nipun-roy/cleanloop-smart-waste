@@ -6,21 +6,23 @@ import { toast } from "sonner";
 import { Camera, Loader2, Save } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
-export function ProfileEditor({ showServiceArea = true }) {
+export function ProfileEditor({ initialUser = null, showServiceArea = true }) {
   const router = useRouter();
   const [areas, setAreas] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialUser);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [image, setImage] = useState("");
-  const [defaultServiceAreaId, setDefaultServiceAreaId] = useState("");
+  const [name, setName] = useState(initialUser?.name || "");
+  const [email, setEmail] = useState(initialUser?.email || "");
+  const [role, setRole] = useState(initialUser?.role || "CUSTOMER");
+  const [phone, setPhone] = useState(initialUser?.phone || "");
+  const [address, setAddress] = useState(initialUser?.address || "");
+  const [image, setImage] = useState(initialUser?.image || "");
+  const [defaultServiceAreaId, setDefaultServiceAreaId] = useState(
+    initialUser?.defaultServiceAreaId || ""
+  );
 
   useEffect(() => {
     Promise.all([

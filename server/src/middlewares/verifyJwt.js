@@ -4,6 +4,12 @@ import { User } from "../models/User.js";
 import { ApiError } from "./errorHandler.js";
 
 let jwksCache = null;
+const userCache = new Map();
+const USER_CACHE_TTL_MS = 60 * 1000;
+
+export function invalidateUserCache(userId) {
+  if (userId) userCache.delete(String(userId));
+}
 
 function getJwks() {
   if (!jwksCache) {
@@ -38,13 +44,24 @@ export async function verifyJwt(req, _res, next) {
       return next(new ApiError(401, "Invalid token payload"));
     }
 
-    // Fetch live user from MongoDB so role & isActive changes take effect immediately
+    const cacheKey = String(userId);
+    const cached = userCache.get(cacheKey);
     let user = null;
-    if (mongoose.Types.ObjectId.isValid(userId)) {
-      user = await User.findById(userId).lean();
-    }
-    if (!user && payload.email) {
-      user = await User.findOne({ email: String(payload.email).toLowerCase() }).lean();
+
+    if (cached && Date.now() - cached.at < USER_CACHE_TTL_MS) {
+      user = cached.user;
+    } else {
+      if (mongoose.Types.ObjectId.isValid(userId)) {
+        user = await User.findById(userId).lean();
+      }
+      if (!user && payload.email) {
+        user = await User.findOne({
+          email: String(payload.email).toLowerCase(),
+        }).lean();
+      }
+      if (user) {
+        userCache.set(cacheKey, { user, at: Date.now() });
+      }
     }
 
     if (!user) {
@@ -63,6 +80,7 @@ export async function verifyJwt(req, _res, next) {
       phone: user.phone || "",
       address: user.address || "",
       image: user.image || "",
+      defaultServiceAreaId: user.defaultServiceAreaId || "",
       isActive: user.isActive !== false,
     };
 
@@ -71,6 +89,8 @@ export async function verifyJwt(req, _res, next) {
     if (err?.code === "ERR_JWT_EXPIRED") {
       return next(new ApiError(401, "Authentication token has expired"));
     }
-    return next(new ApiError(401, "Invalid or unverifiable authentication token"));
+    return next(
+      new ApiError(401, "Invalid or unverifiable authentication token")
+    );
   }
 }

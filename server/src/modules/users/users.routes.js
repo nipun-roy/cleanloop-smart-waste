@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { User } from "../../models/User.js";
-import { verifyJwt } from "../../middlewares/verifyJwt.js";
+import { verifyJwt, invalidateUserCache } from "../../middlewares/verifyJwt.js";
 import { validate } from "../../middlewares/validate.js";
 import { ApiError } from "../../middlewares/errorHandler.js";
 
@@ -29,6 +29,8 @@ router.patch(
     if (!user) {
       return next(new ApiError(404, "User not found"));
     }
+
+    invalidateUserCache(req.user.id);
 
     res.json({
       success: true,
