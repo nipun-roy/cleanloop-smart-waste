@@ -38,7 +38,8 @@ router.post("/chat", validate(chatSchema), async (req, res) => {
   }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+  const modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const model = genAI.getGenerativeModel({ model: modelName });
 
   const prompt = [
     "You are the CycleLedger AI Waste Assistant. Be concise, practical, and accurate.",
@@ -55,6 +56,7 @@ router.post("/chat", validate(chatSchema), async (req, res) => {
   res.json({
     success: true,
     source: "gemini",
+    model: modelName,
     reply,
   });
 });
