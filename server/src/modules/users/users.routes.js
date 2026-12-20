@@ -11,32 +11,39 @@ const updateProfileSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   phone: z.string().max(30).optional(),
   address: z.string().max(250).optional(),
+  image: z.string().url().optional().or(z.literal("")),
   defaultServiceAreaId: z.string().optional(),
 });
 
-router.patch("/me", verifyJwt, validate(updateProfileSchema), async (req, res, next) => {
-  const user = await User.findByIdAndUpdate(
-    req.user.id,
-    { $set: req.body },
-    { new: true }
-  ).lean();
+router.patch(
+  "/me",
+  verifyJwt,
+  validate(updateProfileSchema),
+  async (req, res, next) => {
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: req.body },
+      { new: true }
+    ).lean();
 
-  if (!user) {
-    return next(new ApiError(404, "User not found"));
+    if (!user) {
+      return next(new ApiError(404, "User not found"));
+    }
+
+    res.json({
+      success: true,
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        phone: user.phone || "",
+        address: user.address || "",
+        image: user.image || "",
+        defaultServiceAreaId: user.defaultServiceAreaId || "",
+      },
+    });
   }
-
-  res.json({
-    success: true,
-    user: {
-      id: String(user._id),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone || "",
-      address: user.address || "",
-      defaultServiceAreaId: user.defaultServiceAreaId || "",
-    },
-  });
-});
+);
 
 export default router;

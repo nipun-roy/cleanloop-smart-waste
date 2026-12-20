@@ -48,6 +48,14 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  const profileHref =
+    role === "ADMIN"
+      ? "/admin/profile"
+      : role === "OPERATOR"
+        ? "/operator/profile"
+        : "/dashboard/profile";
 
   const initials = (user?.name || user?.email || "CL")
     .split(" ")
@@ -198,10 +206,24 @@ export function DashboardShell({
 
           <div className="flex items-center gap-3">
             <ThemeToggle />
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                {initials}
-              </span>
+            <Link
+              href={profileHref}
+              title="Edit Profile"
+              className="flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors hover:bg-muted"
+            >
+              {user?.image && !imgError ? (
+                <img
+                  src={user.image}
+                  alt={user.name || "Profile photo"}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
+                  className="h-8 w-8 rounded-full border border-border object-cover"
+                />
+              ) : (
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                  {initials}
+                </span>
+              )}
               <div className="hidden text-left sm:block">
                 <p className="text-xs font-semibold leading-none text-foreground">
                   {user?.name || "CycleLedger User"}
@@ -210,7 +232,7 @@ export function DashboardShell({
                   {user?.email}
                 </p>
               </div>
-            </div>
+            </Link>
           </div>
         </header>
 

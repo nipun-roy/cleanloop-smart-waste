@@ -8,6 +8,7 @@ const ADMIN_NAV = [
   { href: "/admin/operators", label: "Operators", icon: "operators" },
   { href: "/admin/areas", label: "Service Areas", icon: "areas" },
   { href: "/admin/requests", label: "Collection Requests", icon: "requests" },
+  { href: "/admin/profile", label: "Profile", icon: "profile" },
 ];
 
 export default async function AdminLayout({ children }) {
