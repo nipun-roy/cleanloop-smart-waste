@@ -17,6 +17,7 @@ const SERVICES = [
   {
     title: "Household Curbside Pickup",
     audience: "Apartments & Residential Homes",
+    image: "/images/service-residential.jpg",
     icon: Home,
     description:
       "On-demand collection for sorted plastics, cardboard, metals, and organics weighed directly at your doorstep.",
@@ -29,6 +30,7 @@ const SERVICES = [
   {
     title: "Commercial Sorting & Audit",
     audience: "Offices, Cafes & Retail",
+    image: "/images/hero-pickup.jpg",
     icon: Building2,
     description:
       "Scheduled multi-bin pickup for businesses with certified recycling diversion metrics for ESG reporting.",
@@ -41,6 +43,7 @@ const SERVICES = [
   {
     title: "Certified E-Waste Recovery",
     audience: "Households & IT Teams",
+    image: "/images/service-ewaste.jpg",
     icon: Cpu,
     description:
       "Safe handling and material recovery for batteries, circuit boards, monitors, cables, and small electronics.",
@@ -53,6 +56,7 @@ const SERVICES = [
   {
     title: "Sorting & Recycling Verification",
     audience: "Municipal & Partner Facilities",
+    image: "/images/service-sorting.jpg",
     icon: Recycle,
     description:
       "Every collected batch is logged by our operators into recycled vs. non-recyclable residue before closing.",
@@ -106,38 +110,47 @@ export default function ServicesPage() {
           return (
             <article
               key={service.title}
-              className="flex flex-col justify-between gap-5 rounded-lg border border-border bg-card p-6"
+              className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card"
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-heading text-xl font-bold text-foreground">
-                      {service.title}
-                    </h2>
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {service.audience}
-                    </p>
-                  </div>
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-low text-primary">
-                    <Icon className="h-5 w-5" />
-                  </span>
+              <div>
+                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-low">
+                  <img
+                    src={service.image}
+                    alt={service.title}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {service.description}
-                </p>
-                <ul className="space-y-2 pt-2">
-                  {service.features.map((feat) => (
-                    <li
-                      key={feat}
-                      className="flex items-start gap-2 text-xs text-foreground"
-                    >
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="space-y-3 p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-heading text-xl font-bold text-foreground">
+                        {service.title}
+                      </h2>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {service.audience}
+                      </p>
+                    </div>
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-low text-primary">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {service.description}
+                  </p>
+                  <ul className="space-y-2 pt-2">
+                    {service.features.map((feat) => (
+                      <li
+                        key={feat}
+                        className="flex items-start gap-2 text-xs text-foreground"
+                      >
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <div className="border-t border-border pt-4">
+              <div className="border-t border-border bg-surface-low px-6 py-3.5">
                 <Link
                   href="/categories"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"

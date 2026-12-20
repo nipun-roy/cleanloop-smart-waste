@@ -5,6 +5,14 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
+const CATEGORY_IMAGES = {
+  POLY: "/images/service-sorting.jpg",
+  PULP: "/images/service-sorting.jpg",
+  EWST: "/images/service-ewaste.jpg",
+  METL: "/images/service-residential.jpg",
+  ORGN: "/images/service-residential.jpg",
+};
+
 export default function CategoriesPage() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -95,7 +103,15 @@ export default function CategoriesPage() {
               key={cat._id}
               className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card"
             >
-              <div className="space-y-3 p-5">
+              <div>
+                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-low">
+                  <img
+                    src={CATEGORY_IMAGES[cat.code] || "/images/hero-pickup.jpg"}
+                    alt={cat.name}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="space-y-3 p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-muted-foreground">
                     {cat.code}
@@ -137,6 +153,7 @@ export default function CategoriesPage() {
                     ))}
                   </ul>
                 )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between border-t border-border bg-surface-low px-5 py-3">
