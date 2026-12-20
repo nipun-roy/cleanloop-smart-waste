@@ -1,10 +1,26 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "./auth";
+import { getAuth } from "./auth";
+import {
+  ensureMongoConnected,
+  isTopologyClosedError,
+  resetMongoClient,
+} from "./mongodb";
 
 export async function getServerSession() {
   const hdrs = await headers();
-  return auth.api.getSession({ headers: hdrs });
+
+  try {
+    await ensureMongoConnected();
+    return await getAuth().api.getSession({ headers: hdrs });
+  } catch (err) {
+    if (isTopologyClosedError(err)) {
+      await resetMongoClient();
+      await ensureMongoConnected();
+      return await getAuth().api.getSession({ headers: hdrs });
+    }
+    throw err;
+  }
 }
 
 export async function requireAuth(allowedRoles = []) {
