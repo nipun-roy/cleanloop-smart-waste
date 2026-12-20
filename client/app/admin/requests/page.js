@@ -104,13 +104,11 @@ export default function AdminRequestsPage() {
                       </p>
                     </td>
                     <td className="px-5 py-3 text-xs">
-                      {req.operatorId?.name ? (
-                        <span>{req.operatorId.name}</span>
-                      ) : ["APPROVED", "REQUESTED"].includes(req.status) ? (
+                      {["REQUESTED", "APPROVED", "SCHEDULED"].includes(req.status) ? (
                         <select
-                          defaultValue=""
+                          value={req.operatorId?._id || ""}
                           onChange={(e) => handleAssign(req._id, e.target.value)}
-                          className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground"
+                          className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
                         >
                           <option value="">Assign operator...</option>
                           {operators.map((op) => (
@@ -120,7 +118,7 @@ export default function AdminRequestsPage() {
                           ))}
                         </select>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span>{req.operatorId?.name || "—"}</span>
                       )}
                     </td>
                     <td className="px-5 py-3">
