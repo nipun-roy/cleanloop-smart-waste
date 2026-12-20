@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { User } from "../../models/User.js";
 import { CollectionRequest } from "../../models/CollectionRequest.js";
-import { verifyJwt } from "../../middlewares/verifyJwt.js";
+import { verifyJwt, invalidateUserCache } from "../../middlewares/verifyJwt.js";
 import { requireRole } from "../../middlewares/requireRole.js";
 import { validate } from "../../middlewares/validate.js";
 import { ApiError } from "../../middlewares/errorHandler.js";
@@ -117,6 +117,7 @@ router.patch(
     if (!operator) {
       return next(new ApiError(404, "Operator not found"));
     }
+    invalidateUserCache(req.params.id);
     res.json({ success: true, operator: { ...operator, id: String(operator._id) } });
   }
 );

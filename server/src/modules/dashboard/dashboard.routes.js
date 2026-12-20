@@ -16,7 +16,8 @@ router.get("/admin", verifyJwt, requireRole("ADMIN"), async (_req, res) => {
     pendingRequests,
     scheduledPickups,
     completedRequests,
-    weightAgg,
+    collectedAgg,
+    sortingAgg,
     revenueAgg,
   ] = await Promise.all([
     User.countDocuments({ role: "CUSTOMER" }),
@@ -25,6 +26,11 @@ router.get("/admin", verifyJwt, requireRole("ADMIN"), async (_req, res) => {
     CollectionRequest.countDocuments({ status: "REQUESTED" }),
     CollectionRequest.countDocuments({ status: "SCHEDULED" }),
     CollectionRequest.countDocuments({ status: "COMPLETED" }),
+    CollectionRequest.aggregate([
+      { $unwind: "$items" },
+      { $match: { "items.actualKg": { $gt: 0 } } },
+      { $group: { _id: null, totalCollectedKg: { $sum: "$items.actualKg" } } },
+    ]),
     CollectionRequest.aggregate([
       {
         $group: {
@@ -40,8 +46,10 @@ router.get("/admin", verifyJwt, requireRole("ADMIN"), async (_req, res) => {
     ]),
   ]);
 
-  const recycledKg = weightAgg[0]?.totalRecycledKg || 0;
-  const residueKg = weightAgg[0]?.totalResidueKg || 0;
+  const recycledKg = sortingAgg[0]?.totalRecycledKg || 0;
+  const residueKg = sortingAgg[0]?.totalResidueKg || 0;
+  const actualCollectedKg = collectedAgg[0]?.totalCollectedKg || 0;
+  const totalWasteCollectedKg = Math.max(actualCollectedKg, recycledKg + residueKg);
 
   res.json({
     success: true,
@@ -52,7 +60,7 @@ router.get("/admin", verifyJwt, requireRole("ADMIN"), async (_req, res) => {
       pendingRequests,
       scheduledPickups,
       completedRequests,
-      totalWasteCollectedKg: Number((recycledKg + residueKg).toFixed(2)),
+      totalWasteCollectedKg: Number(totalWasteCollectedKg.toFixed(2)),
       totalRecycledKg: Number(recycledKg.toFixed(2)),
       totalResidueKg: Number(residueKg.toFixed(2)),
       totalRevenue: Number((revenueAgg[0]?.totalRevenue || 0).toFixed(2)),
@@ -62,7 +70,7 @@ router.get("/admin", verifyJwt, requireRole("ADMIN"), async (_req, res) => {
 
 router.get("/operator", verifyJwt, requireRole("OPERATOR"), async (req, res) => {
   const operatorObjId = new mongoose.Types.ObjectId(req.user.id);
-  const [assignedCount, scheduledCount, completedCount, weightAgg] =
+  const [assignedCount, scheduledCount, completedCount, collectedAgg, sortingAgg] =
     await Promise.all([
       CollectionRequest.countDocuments({ operatorId: operatorObjId }),
       CollectionRequest.countDocuments({
@@ -75,6 +83,12 @@ router.get("/operator", verifyJwt, requireRole("OPERATOR"), async (req, res) => 
       }),
       CollectionRequest.aggregate([
         { $match: { operatorId: operatorObjId } },
+        { $unwind: "$items" },
+        { $match: { "items.actualKg": { $gt: 0 } } },
+        { $group: { _id: null, totalCollectedKg: { $sum: "$items.actualKg" } } },
+      ]),
+      CollectionRequest.aggregate([
+        { $match: { operatorId: operatorObjId } },
         {
           $group: {
             _id: null,
@@ -85,8 +99,9 @@ router.get("/operator", verifyJwt, requireRole("OPERATOR"), async (req, res) => 
       ]),
     ]);
 
-  const recycledKg = weightAgg[0]?.recycledKg || 0;
-  const residueKg = weightAgg[0]?.residueKg || 0;
+  const recycledKg = sortingAgg[0]?.recycledKg || 0;
+  const residueKg = sortingAgg[0]?.residueKg || 0;
+  const actualCollectedKg = collectedAgg[0]?.totalCollectedKg || 0;
 
   res.json({
     success: true,
@@ -94,7 +109,7 @@ router.get("/operator", verifyJwt, requireRole("OPERATOR"), async (req, res) => 
       assignedCount,
       scheduledCount,
       completedCount,
-      collectedKg: Number((recycledKg + residueKg).toFixed(2)),
+      collectedKg: Number(Math.max(actualCollectedKg, recycledKg + residueKg).toFixed(2)),
       sortedRecycledKg: Number(recycledKg.toFixed(2)),
     },
   });
@@ -106,7 +121,15 @@ router.get("/customer", verifyJwt, requireRole("CUSTOMER"), async (req, res) => 
     await Promise.all([
       CollectionRequest.countDocuments({
         customerId: customerObjId,
-        status: { $in: ["REQUESTED", "APPROVED", "SCHEDULED", "COLLECTED", "AWAITING_PAYMENT"] },
+        status: {
+          $in: [
+            "REQUESTED",
+            "APPROVED",
+            "SCHEDULED",
+            "COLLECTED",
+            "AWAITING_PAYMENT",
+          ],
+        },
       }),
       CollectionRequest.countDocuments({
         customerId: customerObjId,
@@ -125,11 +148,18 @@ router.get("/customer", verifyJwt, requireRole("CUSTOMER"), async (req, res) => 
         {
           $match: {
             customerId: customerObjId,
-            status: "AWAITING_PAYMENT",
-            paymentStatus: "UNPAID",
+            status: { $in: ["AWAITING_PAYMENT", "COMPLETED"] },
+            paymentStatus: { $in: ["UNPAID", "PENDING", "FAILED"] },
           },
         },
-        { $group: { _id: null, amountDue: { $sum: "$finalFee" } } },
+        {
+          $group: {
+            _id: null,
+            amountDue: {
+              $sum: { $ifNull: ["$finalFee", "$estimatedFee"] },
+            },
+          },
+        },
       ]),
     ]);
 

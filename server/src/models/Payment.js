@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { PAYMENT_STATUSES } from "./CollectionRequest.js";
 
@@ -40,8 +41,8 @@ const paymentSchema = new mongoose.Schema(
 paymentSchema.pre("validate", function () {
   if (!this.paymentNumber) {
     const year = new Date().getFullYear();
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    this.paymentNumber = `PAY-${year}-${rand}`;
+    const token = crypto.randomBytes(3).toString("hex").toUpperCase();
+    this.paymentNumber = `PAY-${year}-${token}`;
   }
 });
 

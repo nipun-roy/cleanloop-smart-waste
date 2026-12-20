@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 
 export const REQUEST_STATUSES = [
@@ -105,8 +106,8 @@ const collectionRequestSchema = new mongoose.Schema(
 collectionRequestSchema.pre("validate", function () {
   if (!this.requestNumber) {
     const year = new Date().getFullYear();
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    this.requestNumber = `REQ-${year}-${rand}`;
+    const token = crypto.randomBytes(3).toString("hex").toUpperCase();
+    this.requestNumber = `REQ-${year}-${token}`;
   }
 });
 

@@ -4,8 +4,39 @@ import { z } from "zod";
 import { WasteCategory } from "../../models/WasteCategory.js";
 import { ServiceArea } from "../../models/ServiceArea.js";
 import { validate } from "../../middlewares/validate.js";
+import { ApiError } from "../../middlewares/errorHandler.js";
 
 const router = Router();
+
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQUESTS = 15;
+const ipHits = new Map();
+
+function aiRateLimit(req, _res, next) {
+  const ip =
+    String(req.headers["x-forwarded-for"] || req.ip || "unknown")
+      .split(",")[0]
+      .trim();
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+
+  if (!entry || now > entry.resetAt) {
+    ipHits.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return next();
+  }
+
+  if (entry.count >= RATE_MAX_REQUESTS) {
+    return next(
+      new ApiError(
+        429,
+        "Too many AI requests. Please wait a minute and try again."
+      )
+    );
+  }
+
+  entry.count += 1;
+  return next();
+}
 
 const chatSchema = z.object({
   message: z.string().min(1).max(1000),
@@ -40,7 +71,7 @@ async function getPlatformContext() {
   return cachedContext;
 }
 
-router.post("/chat", validate(chatSchema), async (req, res) => {
+router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
   const { message } = req.body;
   const { categorySummary, areaSummary } = await getPlatformContext();
 

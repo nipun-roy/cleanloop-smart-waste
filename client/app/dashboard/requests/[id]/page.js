@@ -2,9 +2,10 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, CreditCard, Loader2, XCircle } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, clearApiCache } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
 const TIMELINE_STEPS = [
@@ -19,14 +20,18 @@ const TIMELINE_STEPS = [
 
 export default function RequestDetailsPage({ params }) {
   const { id } = use(params);
+  const searchParams = useSearchParams();
+  const paymentReturn = searchParams.get("payment");
   const [request, setRequest] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  async function loadRequest() {
+  async function loadRequest(bypassCache = false) {
     try {
-      const res = await apiFetch(`/requests/${encodeURIComponent(id)}`);
+      const res = await apiFetch(`/requests/${encodeURIComponent(id)}`, {
+        cacheTtlMs: bypassCache ? 0 : undefined,
+      });
       setRequest(res.request || null);
     } catch (err) {
       toast.error(err.message || "Failed to load collection request");
@@ -36,8 +41,18 @@ export default function RequestDetailsPage({ params }) {
   }
 
   useEffect(() => {
-    loadRequest();
-  }, [id]);
+    if (paymentReturn === "success") {
+      clearApiCache();
+      toast.success("Payment completed! Updating your ledger...");
+      loadRequest(true);
+    } else if (paymentReturn === "cancelled") {
+      clearApiCache();
+      toast.info("Stripe checkout was cancelled. You can retry payment anytime.");
+      loadRequest(true);
+    } else {
+      loadRequest(false);
+    }
+  }, [id, paymentReturn]);
 
   async function handlePayNow() {
     if (!request?._id) return;

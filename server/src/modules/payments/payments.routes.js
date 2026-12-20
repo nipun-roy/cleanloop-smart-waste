@@ -61,16 +61,24 @@ export async function stripeWebhookHandler(req, res) {
     }
   } else if (event.type === "checkout.session.expired") {
     const session = event.data.object;
-    await Payment.findOneAndUpdate(
+    const payment = await Payment.findOneAndUpdate(
       { stripeSessionId: session.id, status: "PENDING" },
-      { $set: { status: "FAILED" } }
+      { $set: { status: "FAILED" } },
+      { new: true }
     );
+    if (payment) {
+      await CollectionRequest.updateOne(
+        { _id: payment.requestId, paymentStatus: "PENDING" },
+        { $set: { paymentStatus: "UNPAID" } }
+      );
+    }
   }
 
   res.json({ received: true });
 }
 
-router.get("/", verifyJwt, async (req, res) => {
+// RBAC: Only CUSTOMER (own payments) and ADMIN (all payments) can list payments
+router.get("/", verifyJwt, requireRole("CUSTOMER", "ADMIN"), async (req, res) => {
   const filter = {};
   if (req.user.role === "CUSTOMER") {
     filter.customerId = req.user.id;
@@ -111,8 +119,18 @@ router.post(
     if (request.paymentStatus === "PAID") {
       return next(new ApiError(400, "This collection request is already paid"));
     }
+    if (!["AWAITING_PAYMENT", "COMPLETED"].includes(request.status)) {
+      return next(
+        new ApiError(
+          400,
+          `Payment is only available after curbside weighing (current status: ${request.status})`
+        )
+      );
+    }
 
-    const payableAmount = Number((request.finalFee ?? request.estimatedFee).toFixed(2));
+    const payableAmount = Number(
+      (request.finalFee ?? request.estimatedFee).toFixed(2)
+    );
     if (payableAmount <= 0) {
       return next(new ApiError(400, "Invalid payable amount"));
     }
@@ -144,14 +162,28 @@ router.post(
       cancel_url: `${clientUrl}/dashboard/requests/${request.requestNumber}?payment=cancelled`,
     });
 
-    const payment = await Payment.create({
-      requestId: request._id,
-      customerId: req.user.id,
-      amount: payableAmount,
-      currency: "usd",
-      status: "PENDING",
-      stripeSessionId: session.id,
-    });
+    // Reuse existing PENDING payment row for this request to avoid duplicate PENDING entries
+    let payment = await Payment.findOneAndUpdate(
+      { requestId: request._id, status: "PENDING" },
+      {
+        $set: {
+          amount: payableAmount,
+          stripeSessionId: session.id,
+        },
+      },
+      { new: true }
+    );
+
+    if (!payment) {
+      payment = await Payment.create({
+        requestId: request._id,
+        customerId: req.user.id,
+        amount: payableAmount,
+        currency: "usd",
+        status: "PENDING",
+        stripeSessionId: session.id,
+      });
+    }
 
     request.paymentStatus = "PENDING";
     await request.save();
