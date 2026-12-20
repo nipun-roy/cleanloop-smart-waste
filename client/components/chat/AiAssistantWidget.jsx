@@ -18,6 +18,71 @@ const QUICK_PROMPTS = [
   "How does scale-verified billing work?",
 ];
 
+function renderInlineMarkdown(text) {
+  const parts = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-surface-low px-1 py-0.5 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function FormattedMessage({ text }) {
+  const lines = String(text || "").split(/\r?\n/);
+
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+
+        const orderedMatch = line.match(/^(\d+)\.\s+(.*)$/);
+        if (orderedMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+              <span className="font-mono text-[11px] font-semibold text-primary">
+                {orderedMatch[1]}.
+              </span>
+              <span className="flex-1">
+                {renderInlineMarkdown(orderedMatch[2])}
+              </span>
+            </div>
+          );
+        }
+
+        const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5 pl-1">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <span className="flex-1">
+                {renderInlineMarkdown(bulletMatch[1])}
+              </span>
+            </div>
+          );
+        }
+
+        return <p key={idx}>{renderInlineMarkdown(line)}</p>;
+      })}
+    </div>
+  );
+}
+
 export function AiAssistantWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -95,11 +160,15 @@ export function AiAssistantWidget() {
                 key={m.id}
                 className={
                   m.role === "user"
-                    ? "ml-8 rounded-md bg-primary px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-primary-foreground"
-                    : "mr-6 rounded-md border border-border bg-card px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-foreground"
+                    ? "ml-8 rounded-md bg-primary px-3 py-2 text-xs leading-relaxed text-primary-foreground"
+                    : "mr-6 rounded-md border border-border bg-card px-3 py-2 text-xs leading-relaxed text-foreground"
                 }
               >
-                {m.text}
+                {m.role === "assistant" ? (
+                  <FormattedMessage text={m.text} />
+                ) : (
+                  m.text
+                )}
               </div>
             ))}
 
