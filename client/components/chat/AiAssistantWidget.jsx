@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Bot, Loader2, Send, Sparkles, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, Loader2, MessageCircle, Send, Sparkles, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 const INITIAL_MESSAGES = [
@@ -85,9 +85,38 @@ function FormattedMessage({ text }) {
 
 export function AiAssistantWidget() {
   const [open, setOpen] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("cycleledger_ai_greeted")) return;
+    } catch {
+      // Ignore storage errors
+    }
+
+    const timer = setTimeout(() => {
+      setShowWelcome(true);
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  function dismissWelcome() {
+    setShowWelcome(false);
+    try {
+      sessionStorage.setItem("cycleledger_ai_greeted", "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function handleOpenChat() {
+    dismissWelcome();
+    setOpen(true);
+  }
 
   async function handleSend(textToSend) {
     const trimmed = (textToSend ?? input).trim();
@@ -220,14 +249,48 @@ export function AiAssistantWidget() {
           </form>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-md border border-primary bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors duration-100 hover:bg-primary-container"
-        >
-          <Sparkles className="h-4 w-4" />
-          <span>AI Waste Guide</span>
-        </button>
+        <div className="flex flex-col items-end gap-2.5">
+          {showWelcome && (
+            <div className="relative w-72 max-w-[calc(100vw-2.5rem)] rounded-lg border border-border bg-card p-3.5 text-foreground shadow-sm transition-all duration-200">
+              <button
+                type="button"
+                onClick={dismissWelcome}
+                aria-label="Dismiss welcome message"
+                className="absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenChat}
+                className="w-full pr-5 text-left"
+              >
+                <p className="flex items-center gap-1.5 font-heading text-xs font-bold text-primary">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Welcome to CycleLedger!</span>
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Need help sorting recyclables, checking per-kg rates, or
+                  booking a pickup? Ask our AI Waste Guide.
+                </p>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenChat}
+            aria-label="Open AI Waste Assistant"
+            className="group relative inline-flex items-center gap-2.5 rounded-full border border-primary bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-transform duration-150 hover:-translate-y-0.5 hover:bg-primary-container"
+          >
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-secondary opacity-85" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-secondary" />
+            </span>
+            <MessageCircle className="h-4 w-4" />
+            <span>AI Waste Guide</span>
+          </button>
+        </div>
       )}
     </div>
   );
