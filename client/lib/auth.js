@@ -22,6 +22,12 @@ function buildAuthInstance() {
     baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
     secret: process.env.BETTER_AUTH_SECRET,
     database: mongodbAdapter(db, { client }),
+    session: {
+      cookieCache: {
+        enabled: true,
+        maxAge: 5 * 60,
+      },
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,

@@ -24,6 +24,7 @@ router.get("/", async (req, res) => {
   if (req.query.active === "false") filter.isActive = false;
 
   const areas = await ServiceArea.find(filter).sort({ name: 1 }).lean();
+  res.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
   res.json({ success: true, areas });
 });
 

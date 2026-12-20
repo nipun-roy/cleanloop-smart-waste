@@ -27,6 +27,7 @@ router.get("/", async (req, res) => {
   if (req.query.active === "false") filter.isActive = false;
 
   const categories = await WasteCategory.find(filter).sort({ createdAt: -1 }).lean();
+  res.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
   res.json({ success: true, categories });
 });
 
