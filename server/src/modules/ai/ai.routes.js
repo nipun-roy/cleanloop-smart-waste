@@ -84,14 +84,11 @@ router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
   }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const model = genAI.getGenerativeModel({
-    model: modelName,
-    generationConfig: {
-      maxOutputTokens: 320,
-      temperature: 0.4,
-    },
-  });
+  const candidateModels = [
+    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+  ];
 
   const prompt = [
     "You are the CycleLedger AI Waste Management & Recycling Assistant. Keep answers short, practical, and friendly (under 120 words unless listing steps).",
@@ -103,23 +100,34 @@ router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
     `User question: ${message}`,
   ].join("\n\n");
 
-  try {
-    const result = await model.generateContent(prompt);
-    const reply = result.response.text();
+  for (const modelName of [...new Set(candidateModels)]) {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        generationConfig: {
+          maxOutputTokens: 320,
+          temperature: 0.4,
+        },
+      });
+      const result = await model.generateContent(prompt);
+      const reply = result.response.text();
 
-    res.json({
-      success: true,
-      source: "gemini",
-      model: modelName,
-      reply,
-    });
-  } catch (err) {
-    res.json({
-      success: true,
-      source: "fallback",
-      reply: `I'm temporarily unable to reach the AI service, but here are our active waste categories and rates:\n${categorySummary}\nActive service areas: ${areaSummary}.`,
-    });
+      return res.json({
+        success: true,
+        source: "gemini",
+        model: modelName,
+        reply,
+      });
+    } catch {
+      // Try next candidate model
+    }
   }
+
+  return res.json({
+    success: true,
+    source: "fallback",
+    reply: `I'm temporarily unable to reach the AI service, but here are our active waste categories and rates:\n${categorySummary}\nActive service areas: ${areaSummary}.`,
+  });
 });
 
 export default router;
