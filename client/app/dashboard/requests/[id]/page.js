@@ -76,6 +76,7 @@ export default function RequestDetailsPage({ params }) {
 
   async function handleCancel() {
     if (!request?._id) return;
+    if (!window.confirm(`Cancel request ${request.requestNumber}?`)) return;
     setCancelling(true);
     try {
       const res = await apiFetch(`/requests/${request._id}/cancel`, {
@@ -140,7 +141,7 @@ export default function RequestDetailsPage({ params }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={request.status} />
-          {["REQUESTED", "APPROVED"].includes(request.status) && (
+          {["REQUESTED", "APPROVED", "SCHEDULED"].includes(request.status) && (
             <button
               type="button"
               disabled={cancelling}
@@ -245,6 +246,17 @@ export default function RequestDetailsPage({ params }) {
             </div>
           </section>
 
+          {request.rejectionReason && (
+            <section className="rounded-lg border border-destructive/40 bg-destructive/5 p-5">
+              <h2 className="font-heading text-base font-bold text-destructive">
+                Rejection Reason
+              </h2>
+              <p className="mt-1 text-sm text-foreground">
+                {request.rejectionReason}
+              </p>
+            </section>
+          )}
+
           {request.operatorNotes && (
             <section className="rounded-lg border border-border bg-card p-5">
               <h2 className="font-heading text-base font-bold text-foreground">
@@ -253,6 +265,88 @@ export default function RequestDetailsPage({ params }) {
               <p className="mt-2 text-sm text-muted-foreground">
                 &ldquo;{request.operatorNotes}&rdquo;
               </p>
+            </section>
+          )}
+
+          {request.collectionProofUrl && (
+            <section className="rounded-lg border border-border bg-card p-5">
+              <h2 className="mb-3 font-heading text-base font-bold text-foreground">
+                Collection Proof Image
+              </h2>
+              <img
+                src={request.collectionProofUrl}
+                alt="Collection proof"
+                className="max-h-64 rounded-md border border-border object-cover"
+              />
+            </section>
+          )}
+
+          {(request.sorting?.sortedAt ||
+            (request.items || []).some((i) => i.processingStatus === "PROCESSED")) && (
+            <section className="rounded-lg border border-border bg-card p-5 space-y-3">
+              <h2 className="font-heading text-base font-bold text-foreground">
+                Recycling Summary
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+                <div className="rounded-md border border-border bg-surface-low p-3">
+                  <p className="text-muted-foreground">Recycled Weight</p>
+                  <p className="mt-1 font-mono text-base font-bold text-success">
+                    {Number(request.sorting?.recycledKg || 0).toFixed(2)} kg
+                  </p>
+                </div>
+                <div className="rounded-md border border-border bg-surface-low p-3">
+                  <p className="text-muted-foreground">Non-Recyclable</p>
+                  <p className="mt-1 font-mono text-base font-bold text-foreground">
+                    {Number(request.sorting?.residueKg || 0).toFixed(2)} kg
+                  </p>
+                </div>
+                <div className="rounded-md border border-border bg-surface-low p-3">
+                  <p className="text-muted-foreground">Recycling Center</p>
+                  <p className="mt-1 font-semibold text-foreground">
+                    {request.sorting?.facilityName || "Certified Sorting Hub"}
+                  </p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-muted-foreground">
+                      <th className="py-2">Category</th>
+                      <th className="py-2">Recyclable</th>
+                      <th className="py-2">Non-Recyclable</th>
+                      <th className="py-2">Center</th>
+                      <th className="py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {(request.items || []).map((item) => (
+                      <tr key={item._id || item.categoryName}>
+                        <td className="py-2 font-medium text-foreground">
+                          {item.categoryName}
+                        </td>
+                        <td className="py-2 font-mono text-success">
+                          {item.recyclableKg != null
+                            ? `${Number(item.recyclableKg).toFixed(2)} kg`
+                            : "—"}
+                        </td>
+                        <td className="py-2 font-mono text-muted-foreground">
+                          {item.nonRecyclableKg != null
+                            ? `${Number(item.nonRecyclableKg).toFixed(2)} kg`
+                            : "—"}
+                        </td>
+                        <td className="py-2 text-muted-foreground">
+                          {item.recyclingCenter || request.sorting?.facilityName || "—"}
+                        </td>
+                        <td className="py-2">
+                          <span className="rounded bg-surface-variant px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                            {item.processingStatus || "PROCESSED"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
         </div>

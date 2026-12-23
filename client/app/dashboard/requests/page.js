@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, PlusCircle, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, PlusCircle, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
@@ -14,6 +14,7 @@ const STATUS_FILTERS = [
   "AWAITING_PAYMENT",
   "PAID",
   "COMPLETED",
+  "CANCELLED",
 ];
 
 export default function MyRequestsPage() {
@@ -21,19 +22,31 @@ export default function MyRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, search, sort]);
 
   useEffect(() => {
     setLoading(true);
     const params = new URLSearchParams();
     if (statusFilter !== "ALL") params.set("status", statusFilter);
     if (search.trim()) params.set("search", search.trim());
+    params.set("sort", sort);
+    params.set("page", String(page));
+    params.set("limit", "10");
 
-    const qs = params.toString() ? `?${params.toString()}` : "";
-    apiFetch(`/requests${qs}`)
-      .then((res) => setRequests(res.requests || []))
+    apiFetch(`/requests?${params.toString()}`)
+      .then((res) => {
+        setRequests(res.requests || []);
+        if (res.pagination) setPagination(res.pagination);
+      })
       .catch(() => setRequests([]))
       .finally(() => setLoading(false));
-  }, [statusFilter, search]);
+  }, [statusFilter, search, sort, page]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -56,7 +69,7 @@ export default function MyRequestsPage() {
         </Link>
       </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map((st) => (
             <button
@@ -74,15 +87,25 @@ export default function MyRequestsPage() {
           ))}
         </div>
 
-        <div className="relative w-full md:max-w-xs">
-          <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search ID or address..."
-            className="h-9 w-full rounded-md border border-border bg-card pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search request #..."
+              className="h-9 w-full rounded-md border border-border bg-card pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 rounded-md border border-border bg-card px-3 text-xs font-semibold text-foreground"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
         </div>
       </div>
 
@@ -121,9 +144,9 @@ export default function MyRequestsPage() {
                       </p>
                     </td>
                     <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
-                      {req.preferredDate}
+                      {req.scheduledDate || req.preferredDate}
                       <br />
-                      {req.timeSlot}
+                      {req.scheduledTimeSlot || req.timeSlot}
                     </td>
                     <td className="px-5 py-3">
                       <StatusBadge status={req.status} />
@@ -156,6 +179,35 @@ export default function MyRequestsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
+            <span>
+              Page {pagination.page} of {pagination.totalPages} ({pagination.total}{" "}
+              total)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-semibold text-foreground disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={page >= pagination.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-semibold text-foreground disabled:opacity-40"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </section>

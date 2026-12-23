@@ -27,6 +27,15 @@ const requestItemSchema = new mongoose.Schema(
     estimatedKg: { type: Number, required: true, min: 0.1 },
     actualKg: { type: Number, default: null, min: 0 },
     notes: { type: String, default: "", trim: true },
+    recyclableKg: { type: Number, default: null, min: 0 },
+    nonRecyclableKg: { type: Number, default: null, min: 0 },
+    recyclingCenter: { type: String, default: "", trim: true },
+    processingNotes: { type: String, default: "", trim: true },
+    processingStatus: {
+      type: String,
+      enum: ["PENDING", "PROCESSED"],
+      default: "PENDING",
+    },
   },
   { _id: true }
 );
@@ -70,6 +79,11 @@ const collectionRequestSchema = new mongoose.Schema(
     pickupAddress: { type: String, required: true, trim: true },
     preferredDate: { type: String, required: true, trim: true },
     timeSlot: { type: String, required: true, trim: true },
+    scheduledDate: { type: String, default: "", trim: true },
+    scheduledTimeSlot: { type: String, default: "", trim: true },
+    collectedAt: { type: Date, default: null },
+    collectionProofUrl: { type: String, default: "" },
+    collectionProofPublicId: { type: String, default: "" },
     items: {
       type: [requestItemSchema],
       validate: [(arr) => arr.length > 0, "At least one waste item is required"],

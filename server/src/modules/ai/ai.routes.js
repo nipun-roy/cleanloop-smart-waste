@@ -84,7 +84,7 @@ router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
   }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const model = genAI.getGenerativeModel({
     model: modelName,
     generationConfig: {
@@ -94,7 +94,8 @@ router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
   });
 
   const prompt = [
-    "You are the CycleLedger AI Waste Assistant. Keep answers short, practical, and friendly (under 100 words unless listing steps).",
+    "You are the CycleLedger AI Waste Management & Recycling Assistant. Keep answers short, practical, and friendly (under 120 words unless listing steps).",
+    "Rules: Never invent customer collection records, payment information, or platform statistics. Only explain waste categories, recycling processes (plastic, paper, glass, metal, e-waste, organics), waste reduction tips, and how to use CycleLedger.",
     "Active Waste Categories and Rates:",
     categorySummary,
     `Active Service Areas: ${areaSummary}`,
@@ -102,15 +103,23 @@ router.post("/chat", aiRateLimit, validate(chatSchema), async (req, res) => {
     `User question: ${message}`,
   ].join("\n\n");
 
-  const result = await model.generateContent(prompt);
-  const reply = result.response.text();
+  try {
+    const result = await model.generateContent(prompt);
+    const reply = result.response.text();
 
-  res.json({
-    success: true,
-    source: "gemini",
-    model: modelName,
-    reply,
-  });
+    res.json({
+      success: true,
+      source: "gemini",
+      model: modelName,
+      reply,
+    });
+  } catch (err) {
+    res.json({
+      success: true,
+      source: "fallback",
+      reply: `I'm temporarily unable to reach the AI service, but here are our active waste categories and rates:\n${categorySummary}\nActive service areas: ${areaSummary}.`,
+    });
+  }
 });
 
 export default router;

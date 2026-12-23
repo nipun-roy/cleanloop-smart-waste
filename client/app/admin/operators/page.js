@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, Trash2, UserPlus } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 export default function AdminOperatorsPage() {
@@ -72,6 +72,25 @@ export default function AdminOperatorsPage() {
       await loadOperators();
     } catch (err) {
       toast.error(err.message || "Failed to update operator");
+    }
+  }
+
+  async function handleDelete(op) {
+    if (
+      !window.confirm(
+        `Remove operator "${op.name}"? If they have existing collection records, they will be deactivated instead.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`/operators/${op.id || op._id}`, {
+        method: "DELETE",
+      });
+      toast.success(res.message || "Operator updated.");
+      await loadOperators();
+    } catch (err) {
+      toast.error(err.message || "Failed to delete operator");
     }
   }
 
@@ -200,13 +219,23 @@ export default function AdminOperatorsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => toggleStatus(op)}
-                          className="rounded border border-border px-3 py-1 text-xs font-semibold text-foreground hover:border-primary hover:text-primary"
-                        >
-                          {active ? "Deactivate" : "Activate"}
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(op)}
+                            className="rounded border border-border px-3 py-1 text-xs font-semibold text-foreground hover:border-primary hover:text-primary"
+                          >
+                            {active ? "Deactivate" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(op)}
+                            aria-label={`Delete ${op.name}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-destructive/30 text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

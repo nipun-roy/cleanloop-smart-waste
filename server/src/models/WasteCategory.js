@@ -14,6 +14,8 @@ const wasteCategorySchema = new mongoose.Schema(
     ratePerKg: { type: Number, required: true, min: 0 },
     unit: { type: String, default: "kg", trim: true },
     acceptedItems: { type: [String], default: [] },
+    imageUrl: { type: String, default: "", trim: true },
+    imagePublicId: { type: String, default: "", trim: true },
     recyclingRate: { type: Number, default: 85, min: 0, max: 100 },
     isActive: { type: Boolean, default: true },
   },

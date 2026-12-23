@@ -4,17 +4,30 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  CalendarCheck,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Loader2,
+  PackageCheck,
   Scale,
   Truck,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { apiFetch } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
 export default function OperatorDashboardPage() {
   const [stats, setStats] = useState(null);
+  const [charts, setCharts] = useState(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -24,6 +37,7 @@ export default function OperatorDashboardPage() {
       apiFetch("/requests").catch(() => ({ requests: [] })),
     ]).then(([statsRes, reqRes]) => {
       if (statsRes?.stats) setStats(statsRes.stats);
+      if (statsRes?.charts) setCharts(statsRes.charts);
       setRequests(reqRes?.requests || []);
       setLoading(false);
     });
@@ -31,30 +45,45 @@ export default function OperatorDashboardPage() {
 
   const kpis = [
     {
-      label: "ASSIGNED REQUESTS",
+      label: "TOTAL ASSIGNED",
       value: String(stats?.assignedCount ?? 0),
       icon: ClipboardList,
-      tone: "text-primary",
+      tone: "text-foreground",
+    },
+    {
+      label: "NEW ASSIGNED",
+      value: String(stats?.newAssignedCount ?? 0),
+      icon: Clock,
+      tone: "text-secondary",
     },
     {
       label: "SCHEDULED PICKUPS",
       value: String(stats?.scheduledCount ?? 0),
-      icon: Truck,
+      icon: CalendarCheck,
+      tone: "text-primary",
+    },
+    {
+      label: "COLLECTED REQUESTS",
+      value: String(stats?.collectedCount ?? 0),
+      icon: PackageCheck,
       tone: "text-warning",
     },
     {
-      label: "COLLECTED WEIGHT",
+      label: "COMPLETED REQUESTS",
+      value: String(stats?.completedCount ?? 0),
+      icon: CheckCircle2,
+      tone: "text-success",
+    },
+    {
+      label: "TOTAL COLLECTED WEIGHT",
       value: `${Number(stats?.collectedKg ?? 0).toFixed(1)} kg`,
       icon: Scale,
       tone: "text-primary",
     },
-    {
-      label: "SORTED & RECYCLED",
-      value: `${Number(stats?.sortedRecycledKg ?? 0).toFixed(1)} kg`,
-      icon: CheckCircle2,
-      tone: "text-success",
-    },
   ];
+
+  const categoryData = charts?.categoryDistribution || [];
+  const statusData = charts?.statusDistribution || [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -64,20 +93,29 @@ export default function OperatorDashboardPage() {
             Field Operations Overview
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage assigned pickups, record curbside scale weights, and log
-            sorting outcomes.
+            Manage assigned pickups, confirm schedules, record curbside weights,
+            and log recycling outcomes.
           </p>
         </div>
-        <Link
-          href="/operator/schedule"
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-container"
-        >
-          <Truck className="h-4 w-4" />
-          <span>Open Collection Queue</span>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/operator/requests"
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-container"
+          >
+            <Truck className="h-4 w-4" />
+            <span>Assigned Requests</span>
+          </Link>
+          <Link
+            href="/operator/recycling"
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:border-primary hover:text-primary"
+          >
+            <PackageCheck className="h-4 w-4" />
+            <span>Recycling Queue</span>
+          </Link>
+        </div>
       </div>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -100,6 +138,60 @@ export default function OperatorDashboardPage() {
           );
         })}
       </section>
+
+      {/* Operator Charts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-4 font-heading text-base font-bold text-foreground">
+            Collection Statistics by Status
+          </h2>
+          {statusData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted-foreground">
+              No assigned collection statistics yet.
+            </p>
+          ) : (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusData}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <XAxis dataKey="status" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#1b6b45" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-4 font-heading text-base font-bold text-foreground">
+            Waste Category Distribution (kg)
+          </h2>
+          {categoryData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted-foreground">
+              No waste category weight data yet.
+            </p>
+          ) : (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryData}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <XAxis dataKey="category" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar
+                    dataKey="collectedKg"
+                    name="Collected (kg)"
+                    fill="#0d9488"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+      </div>
 
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -150,17 +242,18 @@ export default function OperatorDashboardPage() {
                       </p>
                     </td>
                     <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
-                      {req.preferredDate} · {req.timeSlot}
+                      {req.scheduledDate || req.preferredDate} ·{" "}
+                      {req.scheduledTimeSlot || req.timeSlot}
                     </td>
                     <td className="px-5 py-3">
                       <StatusBadge status={req.status} />
                     </td>
                     <td className="px-5 py-3 text-right">
                       <Link
-                        href="/operator/schedule"
+                        href={`/operator/requests/${req.requestNumber}`}
                         className="text-xs font-semibold text-primary hover:underline"
                       >
-                        Weigh &amp; Collect
+                        Manage
                       </Link>
                     </td>
                   </tr>

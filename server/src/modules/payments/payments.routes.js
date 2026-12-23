@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { z } from "zod";
 import { CollectionRequest } from "../../models/CollectionRequest.js";
 import { Payment } from "../../models/Payment.js";
+import { createNotification } from "../../models/Notification.js";
 import { verifyJwt } from "../../middlewares/verifyJwt.js";
 import { requireRole } from "../../middlewares/requireRole.js";
 import { validate } from "../../middlewares/validate.js";
@@ -57,6 +58,23 @@ export async function stripeWebhookHandler(req, res) {
           note: `Paid $${payment.amount.toFixed(2)} via Stripe Checkout`,
         });
         await request.save();
+
+        await createNotification({
+          userId: request.customerId,
+          title: "Payment Verified",
+          message: `Your payment of $${payment.amount.toFixed(2)} for ${request.requestNumber} was confirmed.`,
+          type: "PAYMENT_COMPLETED",
+          link: `/dashboard/requests/${request.requestNumber}`,
+        });
+        if (request.operatorId) {
+          await createNotification({
+            userId: request.operatorId,
+            title: "Payment Received — Ready for Recycling",
+            message: `${request.requestNumber} is now PAID and ready for waste sorting & recycling.`,
+            type: "PAYMENT_COMPLETED",
+            link: `/operator/recycling`,
+          });
+        }
       }
     }
   } else if (event.type === "checkout.session.expired") {

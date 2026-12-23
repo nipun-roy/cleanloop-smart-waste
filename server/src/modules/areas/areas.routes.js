@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { ServiceArea } from "../../models/ServiceArea.js";
+import { CollectionRequest } from "../../models/CollectionRequest.js";
 import { verifyJwt } from "../../middlewares/verifyJwt.js";
 import { requireRole } from "../../middlewares/requireRole.js";
 import { validate } from "../../middlewares/validate.js";
@@ -11,6 +12,7 @@ const router = Router();
 const createAreaSchema = z.object({
   name: z.string().min(2).max(120),
   code: z.string().min(2).max(20),
+  city: z.string().max(120).optional().default(""),
   scheduleDays: z.string().max(100).optional().default("Mon, Wed, Fri"),
   description: z.string().max(500).optional().default(""),
   isActive: z.boolean().optional().default(true),
@@ -64,11 +66,26 @@ router.patch(
 );
 
 router.delete("/:id", verifyJwt, requireRole("ADMIN"), async (req, res, next) => {
-  const area = await ServiceArea.findByIdAndDelete(req.params.id);
+  const area = await ServiceArea.findById(req.params.id);
   if (!area) {
     return next(new ApiError(404, "Service area not found"));
   }
-  res.json({ success: true, message: "Service area deleted" });
+
+  const isUsed = await CollectionRequest.exists({ serviceAreaId: area._id });
+  if (isUsed) {
+    area.isActive = false;
+    await area.save();
+    return res.json({
+      success: true,
+      deactivated: true,
+      area,
+      message:
+        "Service area has existing collection requests and has been deactivated instead of deleted.",
+    });
+  }
+
+  await ServiceArea.findByIdAndDelete(area._id);
+  res.json({ success: true, deactivated: false, message: "Service area deleted" });
 });
 
 export default router;

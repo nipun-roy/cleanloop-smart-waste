@@ -122,4 +122,32 @@ router.patch(
   }
 );
 
+router.delete("/:id", verifyJwt, requireRole("ADMIN"), async (req, res, next) => {
+  const operator = await User.findOne({ _id: req.params.id, role: "OPERATOR" });
+  if (!operator) {
+    return next(new ApiError(404, "Operator not found"));
+  }
+
+  const hasRequests = await CollectionRequest.exists({ operatorId: operator._id });
+  if (hasRequests) {
+    operator.isActive = false;
+    await operator.save();
+    invalidateUserCache(req.params.id);
+    return res.json({
+      success: true,
+      deactivated: true,
+      message:
+        "Operator has existing collection records and has been deactivated instead of deleted.",
+    });
+  }
+
+  const db = mongoose.connection.db;
+  await db.collection("account").deleteMany({ userId: operator._id });
+  await db.collection("session").deleteMany({ userId: operator._id });
+  await db.collection("user").deleteOne({ _id: operator._id });
+  invalidateUserCache(req.params.id);
+
+  res.json({ success: true, deactivated: false, message: "Operator account deleted" });
+});
+
 export default router;

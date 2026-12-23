@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { WasteCategory } from "../../models/WasteCategory.js";
+import { CollectionRequest } from "../../models/CollectionRequest.js";
 import { verifyJwt } from "../../middlewares/verifyJwt.js";
 import { requireRole } from "../../middlewares/requireRole.js";
 import { validate } from "../../middlewares/validate.js";
@@ -15,6 +16,8 @@ const createCategorySchema = z.object({
   ratePerKg: z.coerce.number().min(0),
   unit: z.string().max(16).optional().default("kg"),
   acceptedItems: z.array(z.string()).optional().default([]),
+  imageUrl: z.string().url().optional().or(z.literal("")).default(""),
+  imagePublicId: z.string().optional().default(""),
   recyclingRate: z.coerce.number().min(0).max(100).optional().default(85),
   isActive: z.boolean().optional().default(true),
 });
@@ -68,11 +71,29 @@ router.patch(
 );
 
 router.delete("/:id", verifyJwt, requireRole("ADMIN"), async (req, res, next) => {
-  const category = await WasteCategory.findByIdAndDelete(req.params.id);
+  const category = await WasteCategory.findById(req.params.id);
   if (!category) {
     return next(new ApiError(404, "Waste category not found"));
   }
-  res.json({ success: true, message: "Waste category deleted" });
+
+  const isUsed = await CollectionRequest.exists({
+    "items.categoryId": category._id,
+  });
+
+  if (isUsed) {
+    category.isActive = false;
+    await category.save();
+    return res.json({
+      success: true,
+      deactivated: true,
+      category,
+      message:
+        "Category is referenced by existing collection requests and has been deactivated instead of deleted.",
+    });
+  }
+
+  await WasteCategory.findByIdAndDelete(category._id);
+  res.json({ success: true, deactivated: false, message: "Waste category deleted" });
 });
 
 export default router;

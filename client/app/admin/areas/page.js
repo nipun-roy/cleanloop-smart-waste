@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, MapPin, Plus } from "lucide-react";
+import { Loader2, MapPin, Plus, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 export default function AdminAreasPage() {
@@ -13,6 +13,8 @@ export default function AdminAreasPage() {
 
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [city, setCity] = useState("");
+  const [description, setDescription] = useState("");
   const [scheduleDays, setScheduleDays] = useState("Mon, Wed, Fri");
 
   async function loadAreas() {
@@ -40,6 +42,8 @@ export default function AdminAreasPage() {
         body: {
           name: name.trim(),
           code: code.trim().toUpperCase(),
+          city: city.trim(),
+          description: description.trim(),
           scheduleDays: scheduleDays.trim(),
           isActive: true,
         },
@@ -47,6 +51,8 @@ export default function AdminAreasPage() {
       toast.success("Service area added.");
       setName("");
       setCode("");
+      setCity("");
+      setDescription("");
       setScheduleDays("Mon, Wed, Fri");
       setShowForm(false);
       await loadAreas();
@@ -67,6 +73,23 @@ export default function AdminAreasPage() {
       await loadAreas();
     } catch (err) {
       toast.error(err.message || "Failed to update service area");
+    }
+  }
+
+  async function handleDelete(area) {
+    if (
+      !window.confirm(
+        `Delete service area "${area.name}"? If used by existing requests, it will be deactivated instead.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`/areas/${area._id}`, { method: "DELETE" });
+      toast.success(res.message || "Service area removed.");
+      await loadAreas();
+    } catch (err) {
+      toast.error(err.message || "Failed to delete service area");
     }
   }
 
@@ -114,11 +137,25 @@ export default function AdminAreasPage() {
           />
           <input
             type="text"
+            placeholder="City / District"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            className="h-10 rounded-md border border-border bg-background px-3 text-sm"
+          />
+          <input
+            type="text"
             required
             placeholder="Schedule Days"
             value={scheduleDays}
             onChange={(e) => setScheduleDays(e.target.value)}
             className="h-10 rounded-md border border-border bg-background px-3 text-sm"
+          />
+          <input
+            type="text"
+            placeholder="Short description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="h-10 rounded-md border border-border bg-background px-3 text-sm sm:col-span-3"
           />
           <button
             type="submit"
@@ -155,6 +192,16 @@ export default function AdminAreasPage() {
                   <h2 className="font-heading text-lg font-bold text-foreground">
                     {area.name}
                   </h2>
+                  {area.city && (
+                    <p className="text-xs font-medium text-muted-foreground">
+                      City/District: {area.city}
+                    </p>
+                  )}
+                  {area.description && (
+                    <p className="text-xs text-muted-foreground">
+                      {area.description}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Schedule: {area.scheduleDays}
                   </p>
@@ -172,13 +219,23 @@ export default function AdminAreasPage() {
                 >
                   {area.isActive ? "ACTIVE" : "INACTIVE"}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => toggleActive(area)}
-                  className="rounded border border-border px-3 py-1 text-xs font-semibold text-foreground hover:border-primary hover:text-primary"
-                >
-                  {area.isActive ? "Pause Area" : "Activate Area"}
-                </button>
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleActive(area)}
+                    className="rounded border border-border px-3 py-1 text-xs font-semibold text-foreground hover:border-primary hover:text-primary"
+                  >
+                    {area.isActive ? "Pause Area" : "Activate Area"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(area)}
+                    aria-label={`Delete ${area.name}`}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded border border-destructive/30 text-destructive hover:bg-destructive/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}

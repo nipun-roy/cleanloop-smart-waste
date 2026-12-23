@@ -15,6 +15,7 @@ import paymentsRoutes, {
   stripeWebhookHandler,
 } from "./modules/payments/payments.routes.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
+import notificationsRoutes from "./modules/notifications/notifications.routes.js";
 
 const app = express();
 
@@ -48,6 +49,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/uploads", uploadsRoutes);
 app.use("/api/payments", paymentsRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/notifications", notificationsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

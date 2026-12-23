@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  Bell,
+  CheckCheck,
   ClipboardList,
   CreditCard,
   FolderKanban,
@@ -21,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
-import { clearCachedToken } from "@/lib/api";
+import { apiFetch, clearCachedToken } from "@/lib/api";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +51,53 @@ export function DashboardShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const notifRef = useRef(null);
+
+  useEffect(() => {
+    apiFetch("/notifications?limit=15", { cacheTtlMs: 0 })
+      .then((res) => {
+        setNotifications(res.notifications || []);
+        setUnreadCount(res.unreadCount || 0);
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  useEffect(() => {
+    function handleOutside(e) {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  async function handleMarkAllRead() {
+    try {
+      await apiFetch("/notifications/read-all", { method: "PATCH" });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch {}
+  }
+
+  async function handleNotificationClick(n) {
+    if (!n.isRead) {
+      apiFetch(`/notifications/${n._id}/read`, { method: "PATCH" }).catch(() => {});
+      setNotifications((prev) =>
+        prev.map((item) =>
+          item._id === n._id ? { ...item, isRead: true } : item
+        )
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+    }
+    setNotifOpen(false);
+    if (n.link) {
+      router.push(n.link);
+    }
+  }
 
   const profileHref =
     role === "ADMIN"
@@ -205,6 +254,77 @@ export function DashboardShell({
           </div>
 
           <div className="flex items-center gap-3">
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((p) => !p)}
+                aria-label="Notifications"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 font-mono text-[10px] font-bold text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-lg border border-border bg-card shadow-xl">
+                  <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+                    <span className="text-xs font-bold text-foreground">
+                      Notifications
+                    </span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" />
+                        <span>Mark all read</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 divide-y divide-border overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <p className="p-4 text-center text-xs text-muted-foreground">
+                        No notifications yet.
+                      </p>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n._id}
+                          type="button"
+                          onClick={() => handleNotificationClick(n)}
+                          className={cn(
+                            "block w-full px-4 py-3 text-left transition-colors hover:bg-muted",
+                            !n.isRead && "bg-surface-variant/40"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-foreground">
+                              {n.title}
+                            </p>
+                            {!n.isRead && (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {n.message}
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                            {n.createdAt
+                              ? new Date(n.createdAt).toLocaleString()
+                              : ""}
+                          </p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <ThemeToggle />
             <Link
               href={profileHref}

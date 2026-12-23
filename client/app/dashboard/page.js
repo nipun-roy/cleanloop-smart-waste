@@ -4,18 +4,21 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  CalendarCheck,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
   CreditCard,
   Loader2,
   PlusCircle,
-  Recycle,
   Scale,
-  Truck,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 
 export default function CustomerDashboardPage() {
   const [stats, setStats] = useState(null);
+  const [statusDist, setStatusDist] = useState([]);
   const [requests, setRequests] = useState([]);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +31,7 @@ export default function CustomerDashboardPage() {
     ]).then(([meRes, statsRes, reqRes]) => {
       if (meRes?.user) setUser(meRes.user);
       if (statsRes?.stats) setStats(statsRes.stats);
+      if (statsRes?.statusDistribution) setStatusDist(statsRes.statusDistribution);
       setRequests(reqRes?.requests || []);
       setLoading(false);
     });
@@ -35,32 +39,49 @@ export default function CustomerDashboardPage() {
 
   const kpis = [
     {
-      label: "ACTIVE REQUESTS",
-      value: String(stats?.activeRequests ?? 0),
-      sub: "In-progress collections",
-      icon: Truck,
-      tone: "text-primary",
+      label: "TOTAL REQUESTS",
+      value: String(stats?.totalRequests ?? 0),
+      sub: "All pickup requests submitted",
+      icon: ClipboardList,
+      tone: "text-foreground",
     },
     {
-      label: "TOTAL RECYCLED",
-      value: `${Number(stats?.totalRecycledKg ?? 0).toFixed(1)} kg`,
-      sub: "Certified sorting recovery",
-      icon: Recycle,
-      tone: "text-success",
-    },
-    {
-      label: "AMOUNT DUE",
-      value: `$${Number(stats?.amountDue ?? 0).toFixed(2)}`,
-      sub: "Awaiting Stripe settlement",
-      icon: CreditCard,
+      label: "PENDING REQUESTS",
+      value: String(stats?.pendingRequests ?? 0),
+      sub: "Requested or awaiting schedule",
+      icon: Clock,
       tone: "text-secondary",
     },
     {
-      label: "COMPLETED PICKUPS",
+      label: "SCHEDULED PICKUPS",
+      value: String(stats?.scheduledPickups ?? 0),
+      sub: "Confirmed pickup slots",
+      icon: CalendarCheck,
+      tone: "text-primary",
+    },
+    {
+      label: "COMPLETED COLLECTIONS",
       value: String(stats?.completedPickups ?? 0),
-      sub: "Closed in your ledger",
+      sub: "Sorted & closed in ledger",
+      icon: CheckCircle2,
+      tone: "text-success",
+    },
+    {
+      label: "TOTAL WASTE COLLECTED",
+      value: `${Number(stats?.totalWasteCollectedKg ?? 0).toFixed(1)} kg`,
+      sub: `${Number(stats?.totalRecycledKg ?? 0).toFixed(1)} kg recycled`,
       icon: Scale,
       tone: "text-primary",
+    },
+    {
+      label: "TOTAL AMOUNT PAID",
+      value: `$${Number(stats?.totalAmountPaid ?? 0).toFixed(2)}`,
+      sub:
+        Number(stats?.amountDue ?? 0) > 0
+          ? `$${Number(stats.amountDue).toFixed(2)} currently due`
+          : "All verified invoices settled",
+      icon: CreditCard,
+      tone: "text-success",
     },
   ];
 
@@ -85,7 +106,7 @@ export default function CustomerDashboardPage() {
         </Link>
       </div>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -109,6 +130,27 @@ export default function CustomerDashboardPage() {
           );
         })}
       </section>
+
+      {statusDist.length > 0 && (
+        <section className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 font-heading text-sm font-bold text-foreground">
+            Request Status Overview
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {statusDist.map((item) => (
+              <div
+                key={item.status}
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-surface-low px-3 py-1.5"
+              >
+                <StatusBadge status={item.status} />
+                <span className="font-mono text-xs font-bold text-foreground">
+                  {item.count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -163,7 +205,7 @@ export default function CustomerDashboardPage() {
                       {req.serviceAreaId?.name || "—"}
                     </td>
                     <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
-                      {req.preferredDate}
+                      {req.scheduledDate || req.preferredDate}
                     </td>
                     <td className="px-5 py-3">
                       <StatusBadge status={req.status} />

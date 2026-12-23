@@ -68,14 +68,30 @@ const SERVICES = [
   },
 ];
 
+const FALLBACK_IMAGES = {
+  POLY: "/images/service-sorting.jpg",
+  PULP: "/images/service-sorting.jpg",
+  EWST: "/images/service-ewaste.jpg",
+  METL: "/images/service-residential.jpg",
+  ORGN: "/images/service-residential.jpg",
+};
+
 export default function ServicesPage() {
   const [areas, setAreas] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch("/areas?active=true", { auth: false })
-      .then((res) => setAreas(res.areas || []))
-      .catch(() => setAreas([]))
+    Promise.all([
+      apiFetch("/areas?active=true", { auth: false }).catch(() => ({ areas: [] })),
+      apiFetch("/categories?active=true", { auth: false }).catch(() => ({
+        categories: [],
+      })),
+    ])
+      .then(([areaRes, catRes]) => {
+        setAreas(areaRes.areas || []);
+        setCategories(catRes.categories || []);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -152,7 +168,7 @@ export default function ServicesPage() {
               </div>
               <div className="border-t border-border bg-surface-low px-6 py-3.5">
                 <Link
-                  href="/categories"
+                  href="/waste-categories"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                 >
                   <Scale className="h-3.5 w-3.5" />
@@ -163,6 +179,87 @@ export default function ServicesPage() {
           );
         })}
       </div>
+
+      {/* Dynamic Waste Collection Services from Admin Categories */}
+      <section className="space-y-5">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <p className="font-mono text-xs font-semibold text-primary">
+              AVAILABLE COLLECTION STREAMS
+            </p>
+            <h2 className="font-heading text-2xl font-bold text-foreground">
+              Live waste categories we collect
+            </h2>
+          </div>
+          <Link
+            href="/waste-categories"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            <span>See full category details</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-40 animate-pulse rounded-lg border border-border bg-card"
+              />
+            ))}
+          </div>
+        ) : categories.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No active waste categories configured yet.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((cat) => (
+              <div
+                key={cat._id}
+                className="flex flex-col justify-between overflow-hidden rounded-lg border border-border bg-card"
+              >
+                <div>
+                  <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-low">
+                    <img
+                      src={
+                        cat.imageUrl ||
+                        FALLBACK_IMAGES[cat.code] ||
+                        "/images/hero-pickup.jpg"
+                      }
+                      alt={cat.name}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="space-y-2 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-heading text-base font-bold text-foreground">
+                        {cat.name}
+                      </h3>
+                      <span className="rounded bg-surface-variant px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                        ${Number(cat.ratePerKg).toFixed(2)}/kg
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {cat.description}
+                    </p>
+                  </div>
+                </div>
+                <div className="border-t border-border bg-surface-low px-4 py-2.5 text-right">
+                  <Link
+                    href="/dashboard/request-pickup"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <span>Request Pickup</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="rounded-lg border border-border bg-card p-6">
         <h2 className="font-heading text-lg font-bold text-foreground">
@@ -197,6 +294,9 @@ export default function ServicesPage() {
                 <p className="mt-2 font-heading text-sm font-bold text-foreground">
                   {area.name}
                 </p>
+                {area.city && (
+                  <p className="text-xs text-muted-foreground">{area.city}</p>
+                )}
                 <p className="mt-1 text-xs text-muted-foreground">
                   {area.scheduleDays}
                 </p>

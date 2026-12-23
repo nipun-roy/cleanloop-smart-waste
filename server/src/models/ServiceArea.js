@@ -11,6 +11,7 @@ const serviceAreaSchema = new mongoose.Schema(
       trim: true,
     },
     scheduleDays: { type: String, default: "Mon, Wed, Fri", trim: true },
+    city: { type: String, default: "", trim: true },
     description: { type: String, default: "", trim: true },
     isActive: { type: Boolean, default: true },
   },
